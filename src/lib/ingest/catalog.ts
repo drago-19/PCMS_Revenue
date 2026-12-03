@@ -220,7 +220,15 @@ export const FIELD_DEFS: FieldDef[] = [
   ]),
   F("guaranteeReimbursement", "Guarantee program reimbursement", "feeChild", [
     "การชดเชยโปรแกรมการรับประกัน",
+    // TikTok เปลี่ยนหัวคอลัมน์เป็นคำนี้ตั้งแต่ไฟล์ พ.ย. 2026 — ไม่รับจะทำให้อ่านหัวตารางไม่ได้
+    "เงินชดเชยจากโปรแกรมการรับประกัน",
   ]),
+  F(
+    "aiMarketingCost",
+    "ค่าใช้จ่ายทางการตลาดจาก AI ผู้ช่วยขับเคลื่อนธุรกิจ",
+    "feeParent",
+    ["AI assistant marketing cost"],
+  ),
 ];
 
 export interface FeeGroupDef {

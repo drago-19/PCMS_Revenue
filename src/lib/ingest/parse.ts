@@ -321,13 +321,26 @@ export async function readInputSheets(
           worksheets: "emit",
         },
       );
+      let streamedValues = false;
+      // ไฟล์ที่ rels ชี้ path แบบ absolute (`/xl/worksheets/sheet1.xml`) ทำให้ ExcelJS
+      // หาชื่อชีตไม่เจอ (ได้ชื่อเทียม SheetN) และตัวอ่านแบบสตรีมเสือกทิ้งค่าในแถวต้น ๆ
+      // ของไฟล์กลุ่มเดียวกัน — เจอสัญญาณนี้ให้ถอยไปใช้ตัวอ่านเต็มซึ่งอ่านถูกต้อง
+      let unresolvedSheetName = false;
       for await (const worksheetReader of workbookReader) {
+        const readerMeta = worksheetReader as unknown as { name?: string; id?: string | number };
+        const rawName = String(readerMeta.name ?? "");
+        if (!rawName || rawName === `Sheet${String(readerMeta.id ?? "")}`) {
+          unresolvedSheetName = true;
+        }
         const rows: Primitive[][] = [];
         for await (const row of worksheetReader) {
           const values = row.values;
           const mapped = Array.isArray(values)
             ? values.slice(1).map(cellToPrimitive)
             : [];
+          if (!streamedValues && mapped.some((value) => !isEmptyValue(value))) {
+            streamedValues = true;
+          }
           rows.push(mapped);
         }
         while (rows.length > 0) {
@@ -340,7 +353,7 @@ export async function readInputSheets(
           rows,
         });
       }
-      if (sheets.length > 0) {
+      if (sheets.length > 0 && streamedValues && !unresolvedSheetName) {
         return sheets;
       }
     } catch {
