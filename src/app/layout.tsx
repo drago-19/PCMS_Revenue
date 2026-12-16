@@ -84,8 +84,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <main className="app-content">{children}</main>
             </div>
           </div>
-          {/* แจ้งเตือนของฝ่ายขายอยู่มุมขวาบน (ตามที่ตกลง) — ฝั่ง Dragon19 คงมุมขวาล่างไว้เหมือนเดิม */}
-          <Toaster position={role === "platform" ? "top-right" : "bottom-right"} richColors />
+          {/* แจ้งเตือนทั้งระบบขึ้นมุมขวาบน */}
+          <Toaster position="top-right" richColors />
         </TooltipProvider>
       </body>
     </html>

@@ -222,3 +222,154 @@ test("expenses: monthly platform revenue aggregation separates channels accurate
     assert.equal(r.totalPlatformPayout, sum);
   }
 });
+
+test("expenses: วันที่ใช้กำหนดเดือนของบิล — ไม่ระบุใช้เดือนวันที่เอกสาร, ระบุแล้วย้ายเดือน, ล้างแล้วกลับ, และไม่ค้างในรายการที่ยังไม่กำหนด", async (t) => {
+  try {
+    await ensureSchema();
+  } catch {
+    t.skip("ไม่มี Postgres หรือ credential — ข้าม integration test");
+    return;
+  }
+
+  await runWithCompany("seeheng", async () => {
+    let catId = 0;
+    let recId = 0;
+    try {
+      const cat = await createExpenseCategory(
+        `ค่าทดสอบวันที่ใช้_${Date.now()}`,
+        "rose",
+        "51020.97",
+      );
+      catId = cat.id;
+
+      // 1. สร้างบิลวันที่เอกสาร 2026-11-14 ไม่ระบุวันที่ใช้ → เดือน = 2026-11 และอยู่ในรายการที่ยังไม่กำหนด
+      const rec = await createExpenseRecord({
+        entryDate: "2026-11-14",
+        categoryId: catId,
+        amount: 1000,
+        title: "ทดสอบวันที่ใช้",
+        vatType: "none",
+        whtRate: 0,
+      });
+      recId = rec.id;
+      assert.equal(rec.useDate, "");
+      assert.equal(rec.yearMonth, "2026-11");
+
+      const missingBefore = await listExpenseRecords(undefined, undefined, undefined, {
+        withoutUseDate: true,
+      });
+      assert.ok(missingBefore.some((r) => r.id === rec.id));
+
+      const overviewBefore = await getExpensesOverview("2026");
+      assert.ok(overviewBefore.missingUseDateRecords.some((r) => r.id === rec.id));
+
+      // 2. กำหนดวันที่ใช้ 2026-12-05 → เดือนย้ายเป็น 2026-12 และหลุดจากรายการที่ยังไม่กำหนด
+      const moved = await updateExpenseRecord(rec.id, { useDate: "2026-12-05" });
+      assert.ok(moved);
+      assert.equal(moved?.useDate, "2026-12-05");
+      assert.equal(moved?.yearMonth, "2026-12");
+
+      const missingAfter = await listExpenseRecords(undefined, undefined, undefined, {
+        withoutUseDate: true,
+      });
+      assert.ok(!missingAfter.some((r) => r.id === rec.id));
+
+      // 3. ล้างวันที่ใช้ → กลับไปใช้เดือนของวันที่เอกสาร
+      const cleared = await updateExpenseRecord(rec.id, { useDate: "" });
+      assert.ok(cleared);
+      assert.equal(cleared?.useDate, "");
+      assert.equal(cleared?.yearMonth, "2026-11");
+
+      // 4. สร้างพร้อมวันที่ใช้ตั้งแต่แรก → ใช้เดือนของวันที่ใช้
+      const rec2 = await createExpenseRecord({
+        entryDate: "2026-11-20",
+        useDate: "2027-01-03",
+        categoryId: catId,
+        amount: 500,
+        title: "ทดสอบวันที่ใช้ตอนสร้าง",
+        vatType: "none",
+        whtRate: 0,
+      });
+      assert.equal(rec2.useDate, "2027-01-03");
+      assert.equal(rec2.yearMonth, "2027-01");
+      await deleteExpenseRecord(rec2.id);
+    } finally {
+      if (recId > 0) {
+        await deleteExpenseRecord(recId).catch(() => {});
+      }
+      if (catId > 0) {
+        await deleteExpenseCategory(catId).catch(() => {});
+      }
+    }
+  });
+});
+
+test("expenses: 1 บิลมีหลายรายการย่อย (items) — ยอดรวมคิดจากผลรวมรายการ และแก้ทั้งชุดได้", async (t) => {
+  try {
+    await ensureSchema();
+  } catch {
+    t.skip("ไม่มี Postgres หรือ credential — ข้าม integration test");
+    return;
+  }
+
+  await runWithCompany("seeheng", async () => {
+    let catA = 0;
+    let catB = 0;
+    let recId = 0;
+    try {
+      const a = await createExpenseCategory(
+        `ทดสอบรายการA_${Date.now()}`,
+        "rose",
+        "51020.97",
+      );
+      const b = await createExpenseCategory(
+        `ทดสอบรายการB_${Date.now()}`,
+        "amber",
+        "53010.98",
+      );
+      catA = a.id;
+      catB = b.id;
+
+      const rec = await createExpenseRecord({
+        entryDate: "2026-11-20",
+        categoryId: catA,
+        amount: 300,
+        vatType: "none",
+        whtRate: 0,
+        title: "รายการ 1",
+        vendorName: "ร้านทดสอบ",
+        note: "",
+        items: [
+          { categoryId: catA, title: "ค่าเช่า", amount: 100 },
+          { categoryId: catB, title: "ค่าน้ำ", amount: 200 },
+        ],
+      });
+      recId = rec.id;
+      assert.equal(rec.items.length, 2);
+      assert.equal(rec.amount, 300);
+      assert.equal(rec.items[0].title, "ค่าเช่า");
+      assert.equal(rec.items[1].categoryAccountCode, "53010.98");
+
+      // กรองด้วยหมวดหมู่ของรายการที่ 2 ก็ต้องเจอบิลนี้
+      const byB = await listExpenseRecords("2026-11", catB);
+      assert.ok(byB.some((r) => r.id === rec.id));
+
+      // แก้รายการย่อยทั้งชุด → ยอดรวม/หมวดหมู่/ชื่อบิลคิดใหม่จากรายการแรก
+      const upd = await updateExpenseRecord(rec.id, {
+        items: [
+          { categoryId: catB, title: "ค่าน้ำ", amount: 150 },
+          { categoryId: catB, title: "ค่าไฟ", amount: 250 },
+        ],
+      });
+      assert.ok(upd);
+      assert.equal(upd?.amount, 400);
+      assert.equal(upd?.items.length, 2);
+      assert.equal(upd?.categoryId, catB);
+      assert.equal(upd?.title, "ค่าน้ำ");
+    } finally {
+      if (recId > 0) await deleteExpenseRecord(recId).catch(() => {});
+      if (catA > 0) await deleteExpenseCategory(catA).catch(() => {});
+      if (catB > 0) await deleteExpenseCategory(catB).catch(() => {});
+    }
+  });
+});

@@ -52,6 +52,20 @@ export async function PUT(
   if (typeof body.entryDate === "string" && body.entryDate.trim()) {
     patch.entryDate = body.entryDate.trim();
   }
+  if (body.useDate !== undefined) {
+    const rawUseDate =
+      typeof body.useDate === "string" ? body.useDate.trim() : "";
+    if (rawUseDate && !/^\d{4}-\d{2}-\d{2}$/.test(rawUseDate)) {
+      return Response.json(
+        {
+          error: "วันที่ใช้ไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD)",
+          requestId: auth.requestId,
+        },
+        { status: 400, headers: { "x-request-id": auth.requestId } },
+      );
+    }
+    patch.useDate = rawUseDate;
+  }
   if (body.categoryId !== undefined) {
     const cid = Number(body.categoryId);
     if (cid > 0) patch.categoryId = cid;
@@ -99,6 +113,48 @@ export async function PUT(
       typeof body.attachmentName === "string" && body.attachmentName.trim()
         ? body.attachmentName.trim()
         : null;
+  }
+  if (Array.isArray(body.items)) {
+    const items = body.items
+      .filter(
+        (it): it is Record<string, unknown> =>
+          Boolean(it) && typeof it === "object",
+      )
+      .map((it) => ({
+        categoryId: Number(it.categoryId),
+        title: typeof it.title === "string" ? it.title.trim() : "",
+        amount: Number(it.amount),
+      }));
+    if (items.length === 0) {
+      return Response.json(
+        {
+          error: "ต้องมีรายการค่าใช้จ่ายอย่างน้อย 1 รายการ",
+          requestId: auth.requestId,
+        },
+        { status: 400, headers: { "x-request-id": auth.requestId } },
+      );
+    }
+    for (let i = 0; i < items.length; i++) {
+      if (!items[i].categoryId || items[i].categoryId <= 0) {
+        return Response.json(
+          {
+            error: `รายการที่ ${i + 1}: กรุณาเลือกหมวดหมู่รายจ่าย`,
+            requestId: auth.requestId,
+          },
+          { status: 400, headers: { "x-request-id": auth.requestId } },
+        );
+      }
+      if (!Number.isFinite(items[i].amount) || items[i].amount <= 0) {
+        return Response.json(
+          {
+            error: `รายการที่ ${i + 1}: ยอดเงินต้องเป็นตัวเลขที่มากกว่า 0`,
+            requestId: auth.requestId,
+          },
+          { status: 400, headers: { "x-request-id": auth.requestId } },
+        );
+      }
+    }
+    patch.items = items;
   }
 
   try {

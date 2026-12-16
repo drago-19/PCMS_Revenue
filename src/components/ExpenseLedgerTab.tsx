@@ -126,7 +126,11 @@ export function ExpenseLedgerTab({
   const filterCounts = useMemo(() => {
     const base = records.filter((r) => {
       if (monthFilter !== "all" && r.yearMonth !== monthFilter) return false;
-      if (categoryFilter !== "all" && String(r.categoryId) !== categoryFilter) {
+      if (
+        categoryFilter !== "all" &&
+        String(r.categoryId) !== categoryFilter &&
+        !(r.items || []).some((it) => String(it.categoryId) === categoryFilter)
+      ) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -137,6 +141,12 @@ export function ExpenseLedgerTab({
           r.title.toLowerCase().includes(q) ||
           r.categoryName.toLowerCase().includes(q) ||
           r.categoryAccountCode.toLowerCase().includes(q) ||
+          (r.items || []).some(
+            (it) =>
+              it.title.toLowerCase().includes(q) ||
+              it.categoryName.toLowerCase().includes(q) ||
+              it.categoryAccountCode.toLowerCase().includes(q),
+          ) ||
           r.taxInvoiceNo.toLowerCase().includes(q) ||
           (r.note || "").toLowerCase().includes(q);
         if (!match) return false;
@@ -178,7 +188,11 @@ export function ExpenseLedgerTab({
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
       if (monthFilter !== "all" && r.yearMonth !== monthFilter) return false;
-      if (categoryFilter !== "all" && String(r.categoryId) !== categoryFilter) {
+      if (
+        categoryFilter !== "all" &&
+        String(r.categoryId) !== categoryFilter &&
+        !(r.items || []).some((it) => String(it.categoryId) === categoryFilter)
+      ) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -189,6 +203,12 @@ export function ExpenseLedgerTab({
           r.title.toLowerCase().includes(q) ||
           r.categoryName.toLowerCase().includes(q) ||
           r.categoryAccountCode.toLowerCase().includes(q) ||
+          (r.items || []).some(
+            (it) =>
+              it.title.toLowerCase().includes(q) ||
+              it.categoryName.toLowerCase().includes(q) ||
+              it.categoryAccountCode.toLowerCase().includes(q),
+          ) ||
           r.taxInvoiceNo.toLowerCase().includes(q) ||
           (r.note || "").toLowerCase().includes(q);
         if (!match) return false;
@@ -245,6 +265,7 @@ export function ExpenseLedgerTab({
 
     const headers = [
       "วันที่เอกสาร",
+      "วันที่ใช้",
       "เลขที่เอกสาร",
       "ชื่อผู้จำหน่าย/ผู้รับเงิน",
       "เลขประจำตัวผู้เสียภาษี",
@@ -276,6 +297,7 @@ export function ExpenseLedgerTab({
       ...targetRows.map((r) =>
         [
           formatThaiDateDMY(r.entryDate),
+          r.useDate ? formatThaiDateDMY(r.useDate) : "",
           r.documentNo,
           r.vendorName || r.title,
           r.vendorTaxId ? `'${r.vendorTaxId}` : "",
@@ -580,6 +602,7 @@ export function ExpenseLedgerTab({
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
+                onClick={(e) => e.stopPropagation()}
                 className="w-64 bg-white border border-slate-200 shadow-xl rounded-xl p-1"
               >
                 <DropdownMenuItem
@@ -632,7 +655,7 @@ export function ExpenseLedgerTab({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <Table className="min-w-[900px] text-xs">
+          <Table className="text-xs md:min-w-[900px]">
             <TableHeader
               sticky={false}
               className="bg-[#f8fafc] border-b border-slate-200"
@@ -692,22 +715,31 @@ export function ExpenseLedgerTab({
                 const badgeStyle =
                   CATEGORY_BADGE_STYLES[rec.categoryColor] ||
                   CATEGORY_BADGE_STYLES.slate;
+                const billCategories = rec.items.filter(
+                  (it, i, arr) =>
+                    arr.findIndex((x) => x.categoryId === it.categoryId) === i,
+                );
 
                 return (
                   <TableRow
                     key={rec.id}
+                    onClick={() => onPrintVoucher(rec)}
+                    title="คลิกที่ใดในแถวเพื่อดู / พิมพ์ใบสำคัญจ่าย"
                     className={cn(
-                      "border-b border-slate-200/80 transition-colors",
+                      "cursor-pointer border-b border-slate-200/80 transition-colors",
                       isVoid
                         ? "bg-slate-50/70 opacity-60"
                         : "bg-white hover:bg-slate-50/80",
                     )}
                   >
                     {/* Col 1: Receipt Thumbnail */}
-                    <TableCell className="text-center py-2.5">
+                    <TableCell data-label="ใบเสร็จ" className="text-center py-2.5">
                       <button
                         type="button"
-                        onClick={() => onPreviewReceipt(rec)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPreviewReceipt(rec);
+                        }}
                         title={
                           rec.attachmentUrl
                             ? "คลิกเพื่อดูรูปใบเสร็จแนบ"
@@ -734,16 +766,33 @@ export function ExpenseLedgerTab({
                       </button>
                     </TableCell>
 
-                    {/* Col 2: Date (DD-MM-YYYY like FlowAccount) */}
-                    <TableCell className="font-mono font-semibold text-slate-700 whitespace-nowrap">
-                      {formatThaiDateDMY(rec.entryDate)}
+                    {/* Col 2: Date (DD-MM-YYYY like FlowAccount) + use date */}
+                    <TableCell
+                      data-label="วันที่เอกสาร"
+                      className="font-mono font-semibold text-slate-700 whitespace-nowrap"
+                    >
+                      <div className="flex flex-col gap-0.5">
+                        <span>{formatThaiDateDMY(rec.entryDate)}</span>
+                        {rec.useDate ? (
+                          <span className="text-[10px] font-medium text-emerald-700">
+                            ใช้ {formatThaiDateDMY(rec.useDate)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-medium text-amber-600">
+                            ยังไม่กำหนดวันที่ใช้
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
 
                     {/* Col 3: Document No (Green dot + EXP... + file icon) */}
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell data-label="เลขที่เอกสาร" className="whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() => onPrintVoucher(rec)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPrintVoucher(rec);
+                        }}
                         className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-slate-900 hover:text-[#fe2c55] transition-colors group"
                         title="คลิกเพื่อดู / พิมพ์ใบสำคัญจ่าย"
                       >
@@ -769,12 +818,26 @@ export function ExpenseLedgerTab({
                     </TableCell>
 
                     {/* Col 4: Vendor Name & Item Title */}
-                    <TableCell className="py-2.5">
-                      <div className="flex flex-col gap-0.5 min-w-0">
+                    <TableCell data-label="" className="py-2.5">
+                      <div
+                        className="flex flex-col gap-0.5 min-w-0"
+                        style={{ textAlign: "left" }}
+                      >
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-slate-900 text-xs">
-                            {rec.vendorName || rec.title}
+                            {rec.vendorName ||
+                              (rec.items.length > 1
+                                ? "บิลค่าใช้จ่าย"
+                                : rec.title)}
                           </span>
+                          {rec.items.length > 1 && (
+                            <Badge
+                              variant="outline"
+                              className="px-1.5 py-0 text-[10px] font-bold bg-rose-50 text-[#fe2c55] border-rose-200"
+                            >
+                              {rec.items.length} รายการ
+                            </Badge>
+                          )}
                           {rec.taxInvoiceNo && (
                             <Badge
                               variant="outline"
@@ -784,51 +847,109 @@ export function ExpenseLedgerTab({
                             </Badge>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
-                          {rec.vendorName && rec.title !== rec.vendorName && (
-                            <span>{rec.title}</span>
+
+                        {rec.items.length > 1 ? (
+                          <div className="flex flex-col gap-0.5 text-[11px] text-slate-500">
+                            {rec.items.slice(0, 2).map((it, i) => (
+                              <span
+                                key={i}
+                                className="truncate max-w-[260px]"
+                              >
+                                • {it.title || "-"}{" "}
+                                <span className="font-mono text-slate-400">
+                                  {formatTHB(it.amount)}
+                                </span>
+                              </span>
+                            ))}
+                            {rec.items.length > 2 && (
+                              <span className="text-slate-400">
+                                … และอีก {rec.items.length - 2} รายการ
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                            {rec.vendorName && rec.title !== rec.vendorName && (
+                              <span>{rec.title}</span>
+                            )}
+                            {rec.vendorTaxId && (
+                              <span className="font-mono text-[10.5px] text-slate-400">
+                                (เลขผู้เสียภาษี {rec.vendorTaxId})
+                              </span>
+                            )}
+                            {rec.note && (
+                              <span className="text-slate-400">· {rec.note}</span>
+                            )}
+                          </div>
+                        )}
+
+                        {rec.items.length > 1 &&
+                          (rec.vendorTaxId || rec.note) && (
+                            <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                              {rec.vendorTaxId && (
+                                <span className="font-mono text-[10.5px]">
+                                  (เลขผู้เสียภาษี {rec.vendorTaxId})
+                                </span>
+                              )}
+                              {rec.note && <span>· {rec.note}</span>}
+                            </div>
                           )}
-                          {rec.vendorTaxId && (
-                            <span className="font-mono text-[10.5px] text-slate-400">
-                              (เลขผู้เสียภาษี {rec.vendorTaxId})
-                            </span>
-                          )}
-                          {rec.note && (
-                            <span className="text-slate-400">· {rec.note}</span>
-                          )}
-                        </div>
                       </div>
                     </TableCell>
 
-                    {/* Col 5: Account Code & Category Badge */}
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "font-semibold text-[11px] px-2 py-0.5 max-w-[205px] truncate",
-                          badgeStyle,
+                    {/* Col 5: Account Code & Category Badge (หมวดแรก + ป้าย +N) */}
+                    <TableCell data-label="หมวดหมู่">
+                      <div className="flex flex-wrap items-center gap-1 max-w-[220px]">
+                        {billCategories.slice(0, 1).map((it) => (
+                          <Badge
+                            key={it.categoryId}
+                            variant="outline"
+                            className={cn(
+                              "font-semibold text-[11px] px-2 py-0.5 max-w-[205px] truncate",
+                              CATEGORY_BADGE_STYLES[it.categoryColor] ||
+                                CATEGORY_BADGE_STYLES.slate,
+                            )}
+                            title={
+                              it.categoryAccountCode
+                                ? `${it.categoryAccountCode} / ${it.categoryName}`
+                                : it.categoryName
+                            }
+                          >
+                            {it.categoryAccountCode ? (
+                              <span>
+                                <strong className="font-mono">
+                                  {it.categoryAccountCode}
+                                </strong>{" "}
+                                / {it.categoryName}
+                              </span>
+                            ) : (
+                              it.categoryName
+                            )}
+                          </Badge>
+                        ))}
+                        {billCategories.length > 1 && (
+                          <Badge
+                            variant="outline"
+                            className="px-1.5 py-0 text-[10px] font-bold bg-slate-50 text-slate-600 border-slate-200 cursor-help"
+                            title={billCategories
+                              .map((c) =>
+                                c.categoryAccountCode
+                                  ? `${c.categoryAccountCode} / ${c.categoryName}`
+                                  : c.categoryName,
+                              )
+                              .join("\n")}
+                          >
+                            +{billCategories.length - 1}
+                          </Badge>
                         )}
-                        title={
-                          rec.categoryAccountCode
-                            ? `${rec.categoryAccountCode} / ${rec.categoryName}`
-                            : rec.categoryName
-                        }
-                      >
-                        {rec.categoryAccountCode ? (
-                          <span>
-                            <strong className="font-mono">
-                              {rec.categoryAccountCode}
-                            </strong>{" "}
-                            / {rec.categoryName}
-                          </span>
-                        ) : (
-                          rec.categoryName
-                        )}
-                      </Badge>
+                      </div>
                     </TableCell>
 
                     {/* Col 6: Net Total + Tax Breakdown Info Icon */}
-                    <TableCell className="text-right whitespace-nowrap">
+                    <TableCell
+                      data-label="ยอดรวมสุทธิ"
+                      className="text-right whitespace-nowrap"
+                    >
                       <div className="inline-flex items-center justify-end gap-1">
                         <span
                           className={cn(
@@ -845,6 +966,7 @@ export function ExpenseLedgerTab({
                           <TooltipTrigger asChild>
                             <button
                               type="button"
+                              onClick={(e) => e.stopPropagation()}
                               aria-label={`ดูรายละเอียดภาษี ${rec.documentNo}`}
                               className="text-sky-600 hover:text-sky-700 p-0.5 rounded"
                             >
@@ -897,12 +1019,13 @@ export function ExpenseLedgerTab({
                     </TableCell>
 
                     {/* Col 7: Status Dropdown Pill (like FlowAccount) */}
-                    <TableCell className="text-center">
+                    <TableCell data-label="สถานะ" className="text-center">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <button
                             type="button"
                             disabled={updatingStatusId === rec.id}
+                            onClick={(e) => e.stopPropagation()}
                             aria-label={`เปลี่ยนสถานะ ${rec.documentNo}`}
                             className={cn(
                               "inline-flex h-7 items-center justify-between gap-1.5 rounded-md border px-2.5 text-[11px] font-bold transition-all min-w-[108px]",
@@ -925,6 +1048,7 @@ export function ExpenseLedgerTab({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent
                           align="center"
+                          onClick={(e) => e.stopPropagation()}
                           className="w-40 bg-white border border-slate-200 shadow-lg rounded-lg p-1"
                         >
                           <DropdownMenuItem
@@ -954,13 +1078,18 @@ export function ExpenseLedgerTab({
                     </TableCell>
 
                     {/* Col 8: 3-Dot Action Menu */}
-                    <TableCell className="text-center">
+                    <TableCell
+                      data-label=""
+                      className="text-center"
+                      style={{ justifyContent: "center" }}
+                    >
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
+                            onClick={(e) => e.stopPropagation()}
                             aria-label={`จัดการเอกสาร ${rec.documentNo}`}
                             className="size-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                           >
@@ -969,6 +1098,7 @@ export function ExpenseLedgerTab({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent
                           align="end"
+                          onClick={(e) => e.stopPropagation()}
                           className="w-48 bg-white border border-slate-200 shadow-xl rounded-xl p-1"
                         >
                           <DropdownMenuItem
@@ -1019,17 +1149,24 @@ export function ExpenseLedgerTab({
             {/* Footer Totals Row */}
             <TableFooter className="border-t-2 border-slate-300 bg-[#f8fafc] font-bold text-slate-900">
               <TableRow>
-                <TableCell colSpan={4} className="text-xs font-bold">
+                <TableCell colSpan={4} data-label="" className="text-xs font-bold">
                   รวมเอกสารที่ใช้งาน ({summary.activeCount} ใบ)
                 </TableCell>
-                <TableCell className="text-right font-mono text-[11px] text-slate-600">
+                <TableCell
+                  data-label=""
+                  className="text-right font-mono text-[11px] text-slate-600"
+                >
                   VAT: {formatTHB(summary.vat)} · WHT: {formatTHB(summary.wht)}
                 </TableCell>
-                <TableCell className="text-right font-mono text-[13px] font-black text-rose-700">
+                <TableCell
+                  data-label=""
+                  className="text-right font-mono text-[13px] font-black text-rose-700"
+                >
                   {formatTHB(summary.total)}
                 </TableCell>
                 <TableCell
                   colSpan={2}
+                  data-label=""
                   className="text-center font-mono text-[11px] text-emerald-700"
                 >
                   จ่ายจริง: {formatTHB(summary.netPaid)}

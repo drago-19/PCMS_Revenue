@@ -8,7 +8,7 @@ import {
 import { seedSessionCutoffs } from "./session-revocation";
 
 // เวอร์ชัน schema — ต้อง bump ทุกครั้งที่เพิ่ม/แก้ DDL ไม่งั้นระบบจะข้ามการสร้างตาราง
-const SCHEMA_VERSION = "2026-11-27-v83";
+const SCHEMA_VERSION = "2026-12-16-v85";
 
 /**
  * เทียบเวอร์ชัน schema รูปแบบ 2026-11-18-v77 — คืน > 0 เมื่อ a ใหม่กว่า b
@@ -1402,6 +1402,28 @@ ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS payment_method TEXT NOT NUL
 ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS attachment_url TEXT;
 ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS attachment_name TEXT;
 ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+-- วันที่ใช้: เดือนที่บิลค่าใช้จ่ายถูกบันทึกเข้า (YYYY-MM-DD, '' = ยังไม่กำหนด → ใช้เดือนของวันที่เอกสาร)
+ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS use_date TEXT NOT NULL DEFAULT '';
+
+-- รายการย่อยในบิลเดียว: 1 บิล มีได้หลายรายการ (หมวดหมู่ + รายละเอียด + จำนวนเงินตั้งต้น)
+CREATE TABLE IF NOT EXISTS expense_record_items (
+  id BIGSERIAL PRIMARY KEY,
+  record_id BIGINT NOT NULL REFERENCES expense_records(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL DEFAULT 1,
+  category_id BIGINT NOT NULL REFERENCES expense_categories(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_expense_record_items_record ON expense_record_items(record_id, seq, id);
+CREATE INDEX IF NOT EXISTS ix_expense_record_items_cat ON expense_record_items(category_id);
+
+-- บิลเดิมที่ยังไม่มีรายการย่อย → สร้าง 1 รายการจากข้อมูลเดิมของบิล
+INSERT INTO expense_record_items (record_id, seq, category_id, title, amount)
+SELECT r.id, 1, r.category_id, r.title, r.amount
+FROM expense_records r
+WHERE NOT EXISTS (SELECT 1 FROM expense_record_items i WHERE i.record_id = r.id);
 
 UPDATE expense_records
 SET document_no = 'EXP' || REPLACE(entry_date, '-', '') || LPAD(id::text, 4, '0'),

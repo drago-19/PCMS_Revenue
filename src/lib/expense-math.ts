@@ -15,10 +15,23 @@ export interface ExpenseCategory {
   createdAt: string;
 }
 
+export interface ExpenseRecordItem {
+  seq: number;
+  categoryId: number;
+  categoryName: string;
+  categoryAccountCode: string;
+  categoryColor: string;
+  title: string;
+  /** จำนวนเงินตั้งต้น (ก่อน VAT) ของรายการนี้ */
+  amount: number;
+}
+
 export interface ExpenseRecord {
   id: number;
   documentNo: string;
   entryDate: string;
+  /** วันที่ใช้ (เดือนที่บันทึกเข้า) — '' = ยังไม่กำหนด ใช้เดือนของ entryDate */
+  useDate: string;
   yearMonth: string;
   categoryId: number;
   categoryName: string;
@@ -39,6 +52,8 @@ export interface ExpenseRecord {
   attachmentUrl: string | null;
   attachmentName: string | null;
   title: string;
+  /** รายการย่อยในบิลนี้ (บิลละ 1 รายการขึ้นไป) — amount กับ subtotalAmount ของบิลเป็นผลรวมจากรายการพวกนี้ */
+  items: ExpenseRecordItem[];
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -89,10 +104,20 @@ export interface ExpenseLedgerStats {
   whtTotal: number;
 }
 
+export interface ExpenseUseDateMonthSummary {
+  yearMonth: string;
+  count: number;
+  total: number;
+}
+
 export interface ExpensesOverviewData {
   categories: ExpenseCategory[];
   rows: MonthlyExpenseRow[];
   records: ExpenseRecord[];
+  /** บิลที่ยังไม่ได้กำหนดวันที่ใช้/เดือนที่ใช้ (ไม่รวม void) */
+  missingUseDateRecords: ExpenseRecord[];
+  /** สรุปจำนวน/ยอดเงินของบิลที่กำหนดวันที่ใช้แล้ว แยกตามเดือน (YYYY-MM) */
+  useDateMonths: ExpenseUseDateMonthSummary[];
   ledgerStats: ExpenseLedgerStats;
   totalStats: {
     totalPlatformPayout: number;

@@ -16,7 +16,9 @@ import {
   type ExpensePaymentMethod,
   type ExpensePaymentStatus,
   type ExpenseRecord,
+  type ExpenseRecordItem,
   type ExpensesOverviewData,
+  type ExpenseUseDateMonthSummary,
   type ExpenseVatType,
   type MonthlyExpenseRow,
   type MonthlyPlatformRevenue,
@@ -34,7 +36,9 @@ export {
   type ExpensePaymentMethod,
   type ExpensePaymentStatus,
   type ExpenseRecord,
+  type ExpenseRecordItem,
   type ExpensesOverviewData,
+  type ExpenseUseDateMonthSummary,
   type ExpenseVatType,
   type MonthlyExpenseRow,
   type MonthlyPlatformRevenue,
@@ -42,6 +46,18 @@ export {
 
 function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+/** วันที่ใช้ (YYYY-MM-DD) หรือ '' เมื่อไม่ได้กำหนด/ค่าผิดรูปแบบ */
+export function normalizeUseDate(val: unknown): string {
+  if (typeof val !== "string") return "";
+  const trimmed = val.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : "";
+}
+
+/** เดือนที่บิลถูกบันทึกเข้า: ใช้วันที่ใช้ถ้ากำหนดแล้ว ไม่งั้นใช้เดือนของวันที่เอกสาร */
+function resolveYearMonth(entryDate: string, useDate: string): string {
+  return (useDate || entryDate).slice(0, 7);
 }
 
 export async function listExpenseCategories(
@@ -268,7 +284,49 @@ export async function getMonthlyPlatformRevenues(
   return result;
 }
 
-function mapExpenseRecordRow(r: Record<string, unknown>): ExpenseRecord {
+function mapExpenseRecordItemRow(r: Record<string, unknown>): ExpenseRecordItem {
+  return {
+    seq: Number(r.seq || 1),
+    categoryId: Number(r.category_id),
+    categoryName: String(r.category_name || "ไม่ระบุหมวดหมู่"),
+    categoryAccountCode: String(r.category_account_code || ""),
+    categoryColor: String(r.category_color || "slate"),
+    title: String(r.title || ""),
+    amount: Number(r.amount || 0),
+  };
+}
+
+/** ดึงรายการย่อยของหลายบิลพร้อมกัน (คิวรีเดียว ไม่วนถามต่อบิล) */
+async function fetchItemsByRecordIds(
+  recordIds: number[],
+  db?: Queryable,
+): Promise<Map<number, ExpenseRecordItem[]>> {
+  const byRecord = new Map<number, ExpenseRecordItem[]>();
+  if (recordIds.length === 0) return byRecord;
+  const rows = await query<Record<string, unknown>>(
+    `SELECT i.record_id, i.seq, i.category_id, i.title, i.amount,
+            c.name AS category_name, c.account_code AS category_account_code,
+            c.color AS category_color
+     FROM expense_record_items i
+     LEFT JOIN expense_categories c ON c.id = i.category_id
+     WHERE i.record_id = ANY($1::bigint[])
+     ORDER BY i.record_id, i.seq, i.id`,
+    [recordIds],
+    db,
+  );
+  for (const row of rows) {
+    const rid = Number(row.record_id);
+    const list = byRecord.get(rid) ?? [];
+    list.push(mapExpenseRecordItemRow(row));
+    byRecord.set(rid, list);
+  }
+  return byRecord;
+}
+
+function mapExpenseRecordRow(
+  r: Record<string, unknown>,
+  items?: ExpenseRecordItem[],
+): ExpenseRecord {
   const id = Number(r.id);
   const entryDate = String(r.entry_date || "");
   const amount = Number(r.amount || 0);
@@ -280,6 +338,7 @@ function mapExpenseRecordRow(r: Record<string, unknown>): ExpenseRecord {
     id,
     documentNo: docNo,
     entryDate,
+    useDate: String(r.use_date || ""),
     yearMonth: String(r.year_month || entryDate.slice(0, 7)),
     categoryId: Number(r.category_id),
     categoryName: String(r.category_name || "ไม่ระบุหมวดหมู่"),
@@ -300,6 +359,20 @@ function mapExpenseRecordRow(r: Record<string, unknown>): ExpenseRecord {
     attachmentUrl: r.attachment_url ? String(r.attachment_url) : null,
     attachmentName: r.attachment_name ? String(r.attachment_name) : null,
     title: String(r.title || ""),
+    items:
+      items && items.length > 0
+        ? items
+        : [
+            {
+              seq: 1,
+              categoryId: Number(r.category_id),
+              categoryName: String(r.category_name || "ไม่ระบุหมวดหมู่"),
+              categoryAccountCode: String(r.category_account_code || ""),
+              categoryColor: String(r.category_color || "slate"),
+              title: String(r.title || ""),
+              amount,
+            },
+          ],
     note: r.note ? String(r.note) : null,
     createdAt: String(r.created_at || ""),
     updatedAt: String(r.updated_at || r.created_at || ""),
@@ -316,6 +389,10 @@ export async function listExpenseRecords(
     paymentStatus?: string;
     search?: string;
     limit?: number;
+    /** เฉพาะบิลที่ยังไม่ได้กำหนดวันที่ใช้ (ไม่รวมบิลที่ยกเลิก) */
+    withoutUseDate?: boolean;
+    /** เฉพาะบิลที่วันที่ใช้อยู่ในเดือน YYYY-MM (ไม่รวมบิลที่ยกเลิก) */
+    useDateMonth?: string;
   },
 ): Promise<ExpenseRecord[]> {
   const whereClauses: string[] = [];
@@ -344,7 +421,22 @@ export async function listExpenseRecords(
 
   if (categoryId) {
     params.push(categoryId);
-    whereClauses.push(`r.category_id = $${params.length}`);
+    whereClauses.push(
+      `(r.category_id = $${params.length} OR EXISTS (SELECT 1 FROM expense_record_items i WHERE i.record_id = r.id AND i.category_id = $${params.length}))`,
+    );
+  }
+
+  if (options?.withoutUseDate) {
+    whereClauses.push(
+      "COALESCE(r.use_date, '') = '' AND COALESCE(r.payment_status, 'paid') <> 'void'",
+    );
+  }
+
+  if (options?.useDateMonth && /^\d{4}-\d{2}$/.test(options.useDateMonth)) {
+    params.push(options.useDateMonth);
+    whereClauses.push(
+      `substr(r.use_date, 1, 7) = $${params.length} AND COALESCE(r.payment_status, 'paid') <> 'void'`,
+    );
   }
 
   if (options?.paymentStatus && options.paymentStatus !== "all") {
@@ -362,7 +454,7 @@ export async function listExpenseRecords(
     params.push(`%${options.search.trim()}%`);
     const pIdx = params.length;
     whereClauses.push(
-      `(r.document_no ILIKE $${pIdx} OR r.vendor_name ILIKE $${pIdx} OR r.title ILIKE $${pIdx} OR r.tax_invoice_no ILIKE $${pIdx} OR COALESCE(r.note, '') ILIKE $${pIdx})`,
+      `(r.document_no ILIKE $${pIdx} OR r.vendor_name ILIKE $${pIdx} OR r.title ILIKE $${pIdx} OR r.tax_invoice_no ILIKE $${pIdx} OR COALESCE(r.note, '') ILIKE $${pIdx} OR EXISTS (SELECT 1 FROM expense_record_items i WHERE i.record_id = r.id AND i.title ILIKE $${pIdx}))`,
     );
   }
 
@@ -373,7 +465,7 @@ export async function listExpenseRecords(
     whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
 
   const rows = await query<Record<string, unknown>>(
-    `SELECT r.id, r.document_no, r.entry_date, r.year_month, r.category_id,
+    `SELECT r.id, r.document_no, r.entry_date, r.use_date, r.year_month, r.category_id,
             c.name AS category_name, c.account_code AS category_account_code, c.color AS category_color,
             r.amount, r.subtotal_amount, r.vat_type, r.vat_amount,
             r.wht_rate, r.wht_amount, r.net_paid_amount,
@@ -390,7 +482,13 @@ export async function listExpenseRecords(
     db,
   );
 
-  return rows.map(mapExpenseRecordRow);
+  const itemsByRecord = await fetchItemsByRecordIds(
+    rows.map((r) => Number(r.id)),
+    db,
+  );
+  return rows.map((r) =>
+    mapExpenseRecordRow(r, itemsByRecord.get(Number(r.id))),
+  );
 }
 
 export function computeExpenseLedgerStats(
@@ -459,12 +557,22 @@ export async function getExpensesOverview(
       );
     const q4 = () =>
       query<Record<string, unknown>>(
-        `SELECT year_month, category_id,
-                ROUND(COALESCE(SUM(amount), 0)::numeric, 2) AS sum_amount,
+        `SELECT r.year_month, i.category_id,
+                ROUND(COALESCE(SUM(
+                  CASE WHEN tot.raw_total > 0
+                       THEN i.amount * r.amount / tot.raw_total
+                       ELSE r.amount END
+                ), 0)::numeric, 2) AS sum_amount,
                 COUNT(*)::int AS item_count
-         FROM expense_records
-         WHERE COALESCE(payment_status, 'paid') <> 'void'
-         GROUP BY year_month, category_id`,
+         FROM expense_record_items i
+         JOIN expense_records r ON r.id = i.record_id
+         JOIN LATERAL (
+           SELECT SUM(x.amount) AS raw_total
+           FROM expense_record_items x
+           WHERE x.record_id = i.record_id
+         ) tot ON true
+         WHERE COALESCE(r.payment_status, 'paid') <> 'void'
+         GROUP BY r.year_month, i.category_id`,
         [],
         db,
       );
@@ -473,6 +581,24 @@ export async function getExpensesOverview(
         year: yearFilter,
         limit: 1000,
       });
+    const q7 = () =>
+      listExpenseRecords(undefined, undefined, db, {
+        withoutUseDate: true,
+        limit: 2000,
+      });
+    const q8 = () =>
+      query<Record<string, unknown>>(
+        `SELECT substr(use_date, 1, 7) AS ym,
+                COUNT(*)::int AS cnt,
+                ROUND(COALESCE(SUM(amount), 0)::numeric, 2) AS total
+         FROM expense_records
+         WHERE COALESCE(use_date, '') <> ''
+           AND COALESCE(payment_status, 'paid') <> 'void'
+         GROUP BY 1
+         ORDER BY 1`,
+        [],
+        db,
+      );
     const q6 = () =>
       queryOne<Record<string, unknown>>(
         `SELECT
@@ -492,9 +618,18 @@ export async function getExpensesOverview(
         db,
       );
     if (db) {
-      return [await q1(), await q2(), await q3(), await q4(), await q5(), await q6()] as const;
+      return [
+        await q1(),
+        await q2(),
+        await q3(),
+        await q4(),
+        await q5(),
+        await q6(),
+        await q7(),
+        await q8(),
+      ] as const;
     }
-    return Promise.all([q1(), q2(), q3(), q4(), q5(), q6()]);
+    return Promise.all([q1(), q2(), q3(), q4(), q5(), q6(), q7(), q8()]);
   };
 
   const [
@@ -504,6 +639,8 @@ export async function getExpensesOverview(
     itemizedRows,
     records,
     ledgerStatsRow,
+    missingUseDateRecords,
+    useDateMonthRows,
   ] = await runExpQueries();
 
   const categories =
@@ -648,10 +785,20 @@ export async function getExpensesOverview(
       }
     : computeExpenseLedgerStats(records);
 
+  const useDateMonths: ExpenseUseDateMonthSummary[] = useDateMonthRows.map(
+    (r) => ({
+      yearMonth: String(r.ym || ""),
+      count: Number(r.cnt || 0),
+      total: round2(Number(r.total || 0)),
+    }),
+  );
+
   return {
     categories,
     rows,
     records,
+    missingUseDateRecords,
+    useDateMonths,
     ledgerStats: sqlLedgerStats,
     totalStats: {
       totalPlatformPayout: grandTotalPlatformPayout,
@@ -711,11 +858,63 @@ async function generateExpenseDocumentNo(
   return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
 
+export interface ExpenseRecordItemInput {
+  categoryId: number;
+  title: string;
+  amount: number;
+}
+
+/** แปลง/ตรวจรายการย่อยในบิล — ไม่ส่ง items = 1 รายการจาก fields เดิม (รองรับโค้ด/เทสต์เก่า) */
+function normalizeExpenseItems(
+  items: ExpenseRecordItemInput[] | undefined,
+  fallback: { categoryId: number; title: string; amount: number },
+): ExpenseRecordItemInput[] {
+  const source = items && items.length > 0 ? items : [fallback];
+  const list = source.map((it) => ({
+    categoryId: Number(it.categoryId) || 0,
+    title: String(it.title || "").trim().slice(0, 240),
+    amount: Number.isFinite(Number(it.amount)) ? round2(Number(it.amount)) : 0,
+  }));
+  if (list.length === 0) {
+    throw new Error("ต้องมีรายการค่าใช้จ่ายอย่างน้อย 1 รายการ");
+  }
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it.categoryId) {
+      throw new Error(`รายการที่ ${i + 1}: กรุณาเลือกหมวดหมู่ค่าใช้จ่าย`);
+    }
+    if (it.amount <= 0) {
+      throw new Error(`รายการที่ ${i + 1}: ยอดเงินต้องเป็นตัวเลขที่มากกว่า 0`);
+    }
+  }
+  return list;
+}
+
+async function replaceExpenseItems(
+  recordId: number,
+  items: ExpenseRecordItemInput[],
+  db?: Queryable,
+): Promise<void> {
+  await query(`DELETE FROM expense_record_items WHERE record_id = $1`, [recordId], db);
+  for (let i = 0; i < items.length; i++) {
+    await query(
+      `INSERT INTO expense_record_items (record_id, seq, category_id, title, amount)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [recordId, i + 1, items[i].categoryId, items[i].title, items[i].amount],
+      db,
+    );
+  }
+}
+
 export interface CreateExpenseRecordInput {
   entryDate: string;
+  /** วันที่ใช้ (YYYY-MM-DD) — ไม่ส่ง/ว่าง = ยังไม่กำหนด (ใช้เดือนของ entryDate) */
+  useDate?: string;
   categoryId: number;
   amount: number;
   title: string;
+  /** รายการย่อยในบิล — ถ้าส่งมา ยอดเงิน/หมวดหมู่/ชื่อบิลจะคิดจากรายการเหล่านี้ */
+  items?: ExpenseRecordItemInput[];
   note?: string;
   documentNo?: string;
   vendorName?: string;
@@ -737,13 +936,20 @@ export async function createExpenseRecord(
   if (!dateMatch) {
     throw new Error("วันที่ไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD)");
   }
-  const yearMonth = entry.entryDate.slice(0, 7);
-  const rawInputAmount = Number.isFinite(entry.amount)
-    ? Math.max(0, round2(entry.amount))
-    : 0;
+  const useDate = normalizeUseDate(entry.useDate);
+  const yearMonth = resolveYearMonth(entry.entryDate, useDate);
+  const items = normalizeExpenseItems(entry.items, {
+    categoryId: entry.categoryId,
+    title: entry.title || entry.vendorName || "",
+    amount: entry.amount,
+  });
+  const rawInputAmount = round2(
+    items.reduce((sum, it) => sum + it.amount, 0),
+  );
   if (rawInputAmount <= 0) {
     throw new Error("ยอดเงินต้องเป็นตัวเลขที่มากกว่า 0");
   }
+  const categoryId = items[0].categoryId;
 
   const vatType = normalizeVatType(entry.vatType);
   const whtRate = Number.isFinite(entry.whtRate) ? Number(entry.whtRate) : 0;
@@ -752,7 +958,9 @@ export async function createExpenseRecord(
   const cleanVendorName = (entry.vendorName || "").trim().slice(0, 160);
   const cleanVendorTaxId = (entry.vendorTaxId || "").trim().slice(0, 30);
   const cleanTaxInvoiceNo = (entry.taxInvoiceNo || "").trim().slice(0, 60);
-  const cleanTitle = (entry.title || cleanVendorName || "").trim().slice(0, 240);
+  const cleanTitle = (items[0].title || cleanVendorName || "")
+    .trim()
+    .slice(0, 240);
   if (!cleanTitle) {
     throw new Error("กรุณาระบุรายละเอียดหรือชื่อผู้จำหน่าย");
   }
@@ -772,7 +980,7 @@ export async function createExpenseRecord(
        vendor_name, vendor_tax_id, tax_invoice_no,
        payment_status, payment_method,
        attachment_url, attachment_name,
-       title, note, created_at, updated_at
+       title, note, use_date, created_at, updated_at
      )
      VALUES (
        $1, $2, $3, $4,
@@ -781,14 +989,14 @@ export async function createExpenseRecord(
        $12, $13, $14,
        $15, $16,
        $17, $18,
-       $19, $20, now(), now()
+       $19, $20, $21, now(), now()
      )
      RETURNING *`,
     [
       docNo,
       entry.entryDate,
       yearMonth,
-      entry.categoryId,
+      categoryId,
       taxCalc.totalAmount,
       taxCalc.subtotalAmount,
       vatType,
@@ -805,6 +1013,7 @@ export async function createExpenseRecord(
       entry.attachmentName || null,
       cleanTitle,
       cleanNote || null,
+      useDate,
     ],
     db,
   );
@@ -813,26 +1022,34 @@ export async function createExpenseRecord(
     throw new Error("ไม่สามารถบันทึกรายการรายจ่ายได้");
   }
 
+  await replaceExpenseItems(Number(row.id), items, db);
+
   const cat = await queryOne<{
     name: string;
     account_code: string;
     color: string;
   }>(
     `SELECT name, account_code, color FROM expense_categories WHERE id = $1`,
-    [entry.categoryId],
+    [categoryId],
     db,
   );
+  const itemsByRecord = await fetchItemsByRecordIds([Number(row.id)], db);
 
-  return mapExpenseRecordRow({
-    ...row,
-    category_name: cat?.name || "ไม่ทราบหมวดหมู่",
-    category_account_code: cat?.account_code || "",
-    category_color: cat?.color || "slate",
-  });
+  return mapExpenseRecordRow(
+    {
+      ...row,
+      category_name: cat?.name || "ไม่ทราบหมวดหมู่",
+      category_account_code: cat?.account_code || "",
+      category_color: cat?.color || "slate",
+    },
+    itemsByRecord.get(Number(row.id)),
+  );
 }
 
 export interface UpdateExpenseRecordInput {
   entryDate?: string;
+  /** วันที่ใช้ (YYYY-MM-DD) — ส่ง '' เพื่อล้าง */
+  useDate?: string;
   categoryId?: number;
   amount?: number;
   title?: string;
@@ -846,6 +1063,8 @@ export interface UpdateExpenseRecordInput {
   paymentMethod?: ExpensePaymentMethod;
   attachmentUrl?: string | null;
   attachmentName?: string | null;
+  /** รายการย่อยทั้งชุดใหม่ — ไม่ส่ง = คงรายการเดิม (หรือแก้รายการแรกตาม categoryId/title/amount ที่ส่งมา) */
+  items?: ExpenseRecordItemInput[];
 }
 
 export async function updateExpenseRecord(
@@ -862,17 +1081,45 @@ export async function updateExpenseRecord(
     db,
   );
   if (existingRows.length === 0) return null;
-  const current = mapExpenseRecordRow(existingRows[0]);
+  const currentItemsMap = await fetchItemsByRecordIds([id], db);
+  const current = mapExpenseRecordRow(existingRows[0], currentItemsMap.get(id));
 
   const entryDate =
     patch.entryDate && /^\d{4}-\d{2}-\d{2}$/.test(patch.entryDate)
       ? patch.entryDate
       : current.entryDate;
-  const yearMonth = entryDate.slice(0, 7);
-  const categoryId =
-    patch.categoryId && patch.categoryId > 0
-      ? patch.categoryId
-      : current.categoryId;
+  const useDate =
+    patch.useDate !== undefined
+      ? normalizeUseDate(patch.useDate)
+      : current.useDate;
+  const yearMonth = resolveYearMonth(entryDate, useDate);
+  const nextItems: ExpenseRecordItemInput[] =
+    patch.items && patch.items.length > 0
+      ? normalizeExpenseItems(patch.items, {
+          categoryId: current.categoryId,
+          title: current.title,
+          amount: current.amount,
+        })
+      : normalizeExpenseItems(
+          current.items.map((it, idx) => ({
+            categoryId:
+              idx === 0 && patch.categoryId && patch.categoryId > 0
+                ? patch.categoryId
+                : it.categoryId,
+            title:
+              idx === 0 && patch.title !== undefined ? patch.title : it.title,
+            amount:
+              idx === 0 && patch.amount !== undefined
+                ? patch.amount
+                : it.amount,
+          })),
+          {
+            categoryId: current.categoryId,
+            title: current.title,
+            amount: current.amount,
+          },
+        );
+  const categoryId = nextItems[0].categoryId;
 
   const vatType =
     patch.vatType !== undefined
@@ -881,13 +1128,9 @@ export async function updateExpenseRecord(
   const whtRate =
     patch.whtRate !== undefined ? Number(patch.whtRate) : current.whtRate;
 
-  // If amount is patched, calculate tax from it; otherwise if vatType or whtRate changed, recalculate from base
-  const rawInputAmount =
-    patch.amount !== undefined && Number.isFinite(patch.amount) && patch.amount > 0
-      ? patch.amount
-      : current.vatType === "exclude"
-        ? current.subtotalAmount
-        : current.amount;
+  const rawInputAmount = round2(
+    nextItems.reduce((sum, it) => sum + it.amount, 0),
+  );
 
   const taxCalc = calculateExpenseTaxAmounts(rawInputAmount, vatType, whtRate);
 
@@ -903,10 +1146,12 @@ export async function updateExpenseRecord(
     patch.taxInvoiceNo !== undefined
       ? patch.taxInvoiceNo.trim().slice(0, 60)
       : current.taxInvoiceNo;
-  const title =
-    patch.title !== undefined
-      ? (patch.title.trim() || vendorName || current.title).slice(0, 240)
-      : current.title;
+  const title = (
+    nextItems[0].title.trim() ||
+    (patch.title !== undefined ? patch.title.trim() : "") ||
+    vendorName ||
+    current.title
+  ).slice(0, 240);
   const note =
     patch.note !== undefined
       ? patch.note
@@ -951,8 +1196,9 @@ export async function updateExpenseRecord(
          attachment_name = $17,
          title = $18,
          note = $19,
+         use_date = $20,
          updated_at = now()
-     WHERE id = $20
+     WHERE id = $21
      RETURNING *`,
     [
       entryDate,
@@ -974,12 +1220,15 @@ export async function updateExpenseRecord(
       attachmentName,
       title,
       note,
+      useDate,
       id,
     ],
     db,
   );
 
   if (!row) return null;
+
+  await replaceExpenseItems(id, nextItems, db);
 
   const cat = await queryOne<{
     name: string;
@@ -990,13 +1239,17 @@ export async function updateExpenseRecord(
     [categoryId],
     db,
   );
+  const itemsAfterMap = await fetchItemsByRecordIds([id], db);
 
-  return mapExpenseRecordRow({
-    ...row,
-    category_name: cat?.name || "ไม่ทราบหมวดหมู่",
-    category_account_code: cat?.account_code || "",
-    category_color: cat?.color || "slate",
-  });
+  return mapExpenseRecordRow(
+    {
+      ...row,
+      category_name: cat?.name || "ไม่ทราบหมวดหมู่",
+      category_account_code: cat?.account_code || "",
+      category_color: cat?.color || "slate",
+    },
+    itemsAfterMap.get(id),
+  );
 }
 
 export async function deleteExpenseRecord(

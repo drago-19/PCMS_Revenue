@@ -530,6 +530,8 @@ const EMPTY_EXPENSES_DATA: ExpensesOverviewData = {
   categories: [],
   rows: [],
   records: [],
+  missingUseDateRecords: [],
+  useDateMonths: [],
   ledgerStats: {
     totalRecordsCount: 0,
     paidCount: 0,

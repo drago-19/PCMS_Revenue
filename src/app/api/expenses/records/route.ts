@@ -5,7 +5,9 @@ import {
   listExpenseRecords,
   normalizePaymentMethod,
   normalizePaymentStatus,
+  normalizeUseDate,
   normalizeVatType,
+  type ExpenseRecordItemInput,
 } from "@/lib/expenses";
 
 export const runtime = "nodejs";
@@ -22,12 +24,14 @@ export async function GET(request: Request) {
   const year = url.searchParams.get("year") || undefined;
   const paymentStatus = url.searchParams.get("paymentStatus") || undefined;
   const search = url.searchParams.get("search") || undefined;
+  const useDateMonth = url.searchParams.get("useDateMonth") || undefined;
 
   try {
     const records = await listExpenseRecords(yearMonth, categoryId, undefined, {
       year,
       paymentStatus,
       search,
+      useDateMonth,
     });
     return Response.json(
       { ok: true, records, data: { records }, requestId: auth.requestId },
@@ -74,6 +78,9 @@ export async function POST(request: Request) {
 
   const entryDate =
     typeof body.entryDate === "string" ? body.entryDate.trim() : "";
+  const rawUseDate =
+    typeof body.useDate === "string" ? body.useDate.trim() : "";
+  const useDate = normalizeUseDate(rawUseDate);
   const categoryId = Number(body.categoryId);
   const amount = Number(body.amount);
   const vendorName =
@@ -84,6 +91,17 @@ export async function POST(request: Request) {
     typeof body.taxInvoiceNo === "string" ? body.taxInvoiceNo.trim() : "";
   const title =
     typeof body.title === "string" ? body.title.trim() : vendorName;
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+  const items: ExpenseRecordItemInput[] = rawItems
+    .filter(
+      (it): it is Record<string, unknown> =>
+        Boolean(it) && typeof it === "object",
+    )
+    .map((it) => ({
+      categoryId: Number(it.categoryId),
+      title: typeof it.title === "string" ? it.title.trim() : "",
+      amount: Number(it.amount),
+    }));
   const note = typeof body.note === "string" ? body.note.trim() : "";
   const vatType = normalizeVatType(body.vatType);
   const whtRate = Number.isFinite(Number(body.whtRate))
@@ -110,36 +128,77 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!categoryId || isNaN(categoryId) || categoryId <= 0) {
-    return Response.json(
-      { error: "กรุณาเลือกหมวดหมู่รายจ่าย", requestId: auth.requestId },
-      { status: 400, headers: { "x-request-id": auth.requestId } },
-    );
-  }
-
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return Response.json(
-      { error: "ยอดเงินต้องเป็นตัวเลขที่มากกว่า 0", requestId: auth.requestId },
-      { status: 400, headers: { "x-request-id": auth.requestId } },
-    );
-  }
-
-  if (!title && !vendorName) {
+  if (rawUseDate && !useDate) {
     return Response.json(
       {
-        error: "กรุณาระบุชื่อผู้จำหน่าย หรือรายละเอียดรายการรายจ่าย",
+        error: "วันที่ใช้ไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD)",
         requestId: auth.requestId,
       },
       { status: 400, headers: { "x-request-id": auth.requestId } },
     );
   }
 
+  const itemList = items.length > 0 ? items : null;
+  if (itemList) {
+    for (let i = 0; i < itemList.length; i++) {
+      if (!itemList[i].categoryId || itemList[i].categoryId <= 0) {
+        return Response.json(
+          {
+            error: `รายการที่ ${i + 1}: กรุณาเลือกหมวดหมู่รายจ่าย`,
+            requestId: auth.requestId,
+          },
+          { status: 400, headers: { "x-request-id": auth.requestId } },
+        );
+      }
+      if (!Number.isFinite(itemList[i].amount) || itemList[i].amount <= 0) {
+        return Response.json(
+          {
+            error: `รายการที่ ${i + 1}: ยอดเงินต้องเป็นตัวเลขที่มากกว่า 0`,
+            requestId: auth.requestId,
+          },
+          { status: 400, headers: { "x-request-id": auth.requestId } },
+        );
+      }
+    }
+  } else {
+    if (!categoryId || isNaN(categoryId) || categoryId <= 0) {
+      return Response.json(
+        { error: "กรุณาเลือกหมวดหมู่รายจ่าย", requestId: auth.requestId },
+        { status: 400, headers: { "x-request-id": auth.requestId } },
+      );
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return Response.json(
+        {
+          error: "ยอดเงินต้องเป็นตัวเลขที่มากกว่า 0",
+          requestId: auth.requestId,
+        },
+        { status: 400, headers: { "x-request-id": auth.requestId } },
+      );
+    }
+
+    if (!title && !vendorName) {
+      return Response.json(
+        {
+          error: "กรุณาระบุชื่อผู้จำหน่าย หรือรายละเอียดรายการรายจ่าย",
+          requestId: auth.requestId,
+        },
+        { status: 400, headers: { "x-request-id": auth.requestId } },
+      );
+    }
+  }
+
   try {
     const record = await createExpenseRecord({
       entryDate,
-      categoryId,
-      amount,
-      title,
+      useDate,
+      categoryId: itemList ? itemList[0].categoryId : categoryId,
+      amount: itemList
+        ? itemList.reduce((sum, it) => sum + it.amount, 0)
+        : amount,
+      title: itemList ? (title || "") : title,
+      items: itemList ?? undefined,
       note,
       vendorName,
       vendorTaxId,

@@ -5897,6 +5897,7 @@ test("Audit Guards #11, #13–#21 & #24–#27: Database Reconciliation, Tax Invo
         "expense_categories",
         "monthly_expenses",
         "expense_records",
+        "expense_record_items",
         "chart_of_accounts",
         "journal_entries",
       ]) {

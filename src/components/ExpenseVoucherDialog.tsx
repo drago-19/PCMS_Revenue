@@ -2,13 +2,22 @@
 
 import React from "react";
 import {
+  CalendarIcon,
   DownloadIcon,
   FileTextIcon,
   ImageIcon,
+  Loader2Icon,
   PrinterIcon,
+  XIcon,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -217,6 +226,9 @@ interface ExpenseVoucherDialogProps {
     address?: string;
     phone?: string;
   };
+  /** เลือก/ล้างวันที่ใช้ (เดือนที่บันทึกเข้า) ของบิลนี้ */
+  onChangeUseDate?: (id: number, useDate: string) => Promise<boolean>;
+  savingUseDate?: boolean;
 }
 
 export function ExpenseVoucherDialog({
@@ -224,7 +236,11 @@ export function ExpenseVoucherDialog({
   onOpenChange,
   record,
   seller,
+  onChangeUseDate,
+  savingUseDate = false,
 }: ExpenseVoucherDialogProps) {
+  const [useDatePopOpen, setUseDatePopOpen] = React.useState(false);
+
   if (!record) return null;
 
   return (
@@ -246,7 +262,59 @@ export function ExpenseVoucherDialog({
                 ใบสำคัญจ่าย · {record.documentNo}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {onChangeUseDate && (
+                <Popover open={useDatePopOpen} onOpenChange={setUseDatePopOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={savingUseDate}
+                      aria-label={`เลือกวันที่ใช้ของ ${record.documentNo}`}
+                      className="h-8 gap-1.5 px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    >
+                      {savingUseDate ? (
+                        <Loader2Icon className="size-3.5 animate-spin" />
+                      ) : (
+                        <CalendarIcon className="size-3.5 text-[#fe2c55]" />
+                      )}
+                      วันที่ใช้:{" "}
+                      {record.useDate
+                        ? formatThaiDateDMY(record.useDate)
+                        : "ยังไม่กำหนด"}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-auto p-3">
+                    <Calendar
+                      selected={record.useDate || record.entryDate}
+                      defaultMonthIso={record.useDate || record.entryDate}
+                      showCounts={false}
+                      onSelect={(iso) => {
+                        setUseDatePopOpen(false);
+                        if (iso) void onChangeUseDate(record.id, iso);
+                      }}
+                    />
+                    {record.useDate && (
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setUseDatePopOpen(false);
+                            void onChangeUseDate(record.id, "");
+                          }}
+                          className="h-8 gap-1 px-2.5 text-xs font-semibold"
+                        >
+                          <XIcon className="size-3.5" />
+                          ล้างวันที่ใช้
+                        </Button>
+                      </div>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -303,6 +371,14 @@ export function ExpenseVoucherDialog({
                   วันที่เอกสาร:{" "}
                   <span className="font-mono font-semibold text-slate-900">
                     {formatThaiDateDMY(record.entryDate)}
+                  </span>
+                </p>
+                <p className="text-xs text-slate-600">
+                  วันที่ใช้:{" "}
+                  <span className="font-mono font-semibold text-slate-900">
+                    {record.useDate
+                      ? formatThaiDateDMY(record.useDate)
+                      : "ยังไม่กำหนด"}
                   </span>
                 </p>
                 <p className="text-xs text-slate-600">
@@ -382,24 +458,39 @@ export function ExpenseVoucherDialog({
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td className="border border-slate-300 p-2.5 text-center font-mono">
-                    1
-                  </td>
-                  <td className="border border-slate-300 p-2.5 font-mono font-semibold text-slate-800">
-                    {record.categoryAccountCode || "-"}
-                  </td>
-                  <td className="border border-slate-300 p-2.5">
-                    <div className="font-bold text-slate-900">{record.title}</div>
-                    <div className="text-[11px] text-slate-600 mt-0.5">
-                      หมวดหมู่: {record.categoryName}
-                      {record.note ? ` · หมายเหตุ: ${record.note}` : ""}
-                    </div>
-                  </td>
-                  <td className="border border-slate-300 p-2.5 text-right font-mono font-bold text-slate-900">
-                    {formatTHB(record.subtotalAmount)}
-                  </td>
-                </tr>
+                {record.items.map((it, idx) => {
+                  const pretax =
+                    record.amount > 0
+                      ? Math.round(
+                          ((record.subtotalAmount * it.amount) / record.amount) *
+                            100,
+                        ) / 100
+                      : 0;
+                  return (
+                    <tr key={idx}>
+                      <td className="border border-slate-300 p-2.5 text-center font-mono">
+                        {idx + 1}
+                      </td>
+                      <td className="border border-slate-300 p-2.5 font-mono font-semibold text-slate-800">
+                        {it.categoryAccountCode || "-"}
+                      </td>
+                      <td className="border border-slate-300 p-2.5">
+                        <div className="font-bold text-slate-900">
+                          {it.title || "-"}
+                        </div>
+                        <div className="text-[11px] text-slate-600 mt-0.5">
+                          หมวดหมู่: {it.categoryName}
+                          {idx === record.items.length - 1 && record.note
+                            ? ` · หมายเหตุ: ${record.note}`
+                            : ""}
+                        </div>
+                      </td>
+                      <td className="border border-slate-300 p-2.5 text-right font-mono font-bold text-slate-900">
+                        {formatTHB(pretax)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr>
@@ -486,30 +577,30 @@ export function ExpenseVoucherDialog({
             {/* Signatures */}
             <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 pt-6 text-center text-xs break-inside-avoid">
               <div className="flex flex-col items-center gap-7">
-                <span>ลงชื่อ ....................................................</span>
+                <span className="whitespace-nowrap">ลงชื่อ ................................</span>
                 <div className="flex flex-col gap-0.5 text-slate-600">
-                  <span className="font-bold text-slate-800">
-                    ( .................................................... )
+                  <span className="whitespace-nowrap font-bold text-slate-800">
+                    ( ................................ )
                   </span>
                   <span>ผู้จัดทำ / ผู้เบิกจ่าย</span>
                   <span>วันที่ ...... / ...... / ..........</span>
                 </div>
               </div>
               <div className="flex flex-col items-center gap-7">
-                <span>ลงชื่อ ....................................................</span>
+                <span className="whitespace-nowrap">ลงชื่อ ................................</span>
                 <div className="flex flex-col gap-0.5 text-slate-600">
-                  <span className="font-bold text-slate-800">
-                    ( .................................................... )
+                  <span className="whitespace-nowrap font-bold text-slate-800">
+                    ( ................................ )
                   </span>
                   <span>ฝ่ายบัญชี / ผู้ตรวจสอบ</span>
                   <span>วันที่ ...... / ...... / ..........</span>
                 </div>
               </div>
               <div className="flex flex-col items-center gap-7">
-                <span>ลงชื่อ ....................................................</span>
+                <span className="whitespace-nowrap">ลงชื่อ ................................</span>
                 <div className="flex flex-col gap-0.5 text-slate-600">
-                  <span className="font-bold text-slate-800">
-                    ( .................................................... )
+                  <span className="whitespace-nowrap font-bold text-slate-800">
+                    ( ................................ )
                   </span>
                   <span>ผู้อนุมัติจ่ายเงิน</span>
                   <span>วันที่ ...... / ...... / ..........</span>

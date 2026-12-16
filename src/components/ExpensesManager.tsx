@@ -3,6 +3,7 @@
 import React, { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
+  CalendarDaysIcon,
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
@@ -27,6 +28,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ExpenseLedgerTab } from "@/components/ExpenseLedgerTab";
+import { ExpenseUseDateCalendarTab } from "@/components/ExpenseUseDateCalendarTab";
+import { ExpenseUseDateTab } from "@/components/ExpenseUseDateTab";
 import {
   ExpenseRecordFormDialog,
   type ExpenseRecordFormValues,
@@ -223,12 +226,17 @@ export function ExpensesManager({
   const [editingRecord, setEditingRecord] = useState<ExpenseRecord | null>(null);
   const [recordFormInitial, setRecordFormInitial] = useState<ExpenseRecordFormValues>(() => ({
     entryDate: new Date().toISOString().slice(0, 10),
-    categoryId: initialData.categories[0]?.id ?? 0,
-    amount: "",
+    useDate: "",
+    items: [
+      {
+        categoryId: initialData.categories[0]?.id ?? 0,
+        title: "",
+        amount: "",
+      },
+    ],
     vendorName: "",
     vendorTaxId: "",
     taxInvoiceNo: "",
-    title: "",
     note: "",
     vatType: "none",
     whtRate: "0",
@@ -238,6 +246,11 @@ export function ExpensesManager({
     attachmentName: null,
   }));
   const [savingRecord, setSavingRecord] = useState(false);
+  const [savingUseDateId, setSavingUseDateId] = useState<number | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
   const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
 
   // Receipt Image Preview & Payment Voucher Print Dialogs
@@ -265,12 +278,20 @@ export function ExpensesManager({
     setEditingRecord(null);
     setRecordFormInitial({
       entryDate: preset?.entryDate ?? new Date().toISOString().slice(0, 10),
-      categoryId: preset?.categoryId ?? (data.categories[0]?.id ?? 0),
-      amount: preset?.amount ?? "",
+      useDate: preset?.useDate ?? "",
+      items:
+        preset?.items && preset.items.length > 0
+          ? preset.items.map((it) => ({ ...it }))
+          : [
+              {
+                categoryId: data.categories[0]?.id ?? 0,
+                title: "",
+                amount: "",
+              },
+            ],
       vendorName: preset?.vendorName ?? "",
       vendorTaxId: preset?.vendorTaxId ?? "",
       taxInvoiceNo: preset?.taxInvoiceNo ?? "",
-      title: preset?.title ?? "",
       note: preset?.note ?? "",
       vatType: preset?.vatType ?? "none",
       whtRate: preset?.whtRate ?? "0",
@@ -284,16 +305,28 @@ export function ExpensesManager({
 
   const openEditRecordModal = (rec: ExpenseRecord) => {
     setEditingRecord(rec);
-    const inputAmt = rec.vatType === "exclude" ? rec.subtotalAmount : rec.amount;
+    const recordItems =
+      rec.items && rec.items.length > 0
+        ? rec.items
+        : [
+            {
+              categoryId: rec.categoryId,
+              title: rec.title,
+              amount: rec.amount,
+            },
+          ];
     setRecordFormInitial({
       id: rec.id,
       entryDate: rec.entryDate,
-      categoryId: rec.categoryId,
-      amount: String(inputAmt),
+      useDate: rec.useDate || "",
+      items: recordItems.map((it) => ({
+        categoryId: it.categoryId,
+        title: it.title,
+        amount: String(it.amount),
+      })),
       vendorName: rec.vendorName,
       vendorTaxId: rec.vendorTaxId,
       taxInvoiceNo: rec.taxInvoiceNo,
-      title: rec.title,
       note: rec.note || "",
       vatType: rec.vatType,
       whtRate: String(rec.whtRate || 0),
@@ -306,15 +339,27 @@ export function ExpensesManager({
   };
 
   const openDuplicateRecordModal = (rec: ExpenseRecord) => {
-    const inputAmt = rec.vatType === "exclude" ? rec.subtotalAmount : rec.amount;
+    const recordItems =
+      rec.items && rec.items.length > 0
+        ? rec.items
+        : [
+            {
+              categoryId: rec.categoryId,
+              title: rec.title,
+              amount: rec.amount,
+            },
+          ];
     openCreateRecordModal({
       entryDate: new Date().toISOString().slice(0, 10),
-      categoryId: rec.categoryId,
-      amount: String(inputAmt),
+      useDate: "",
+      items: recordItems.map((it) => ({
+        categoryId: it.categoryId,
+        title: it.title,
+        amount: String(it.amount),
+      })),
       vendorName: rec.vendorName,
       vendorTaxId: rec.vendorTaxId,
       taxInvoiceNo: "",
-      title: rec.title,
       note: rec.note || "",
       vatType: rec.vatType,
       whtRate: String(rec.whtRate || 0),
@@ -533,27 +578,39 @@ export function ExpensesManager({
     }
   };
 
-  // Submit Full Expense Record (Create or Update)
-  const handleSubmitExpenseRecord = async (values: ExpenseRecordFormValues) => {
-    const amountNum = parseFloat(values.amount);
-    if (isNaN(amountNum) || amountNum <= 0) {
-      toast.error("กรุณาระบุยอดเงินที่มากกว่า 0");
-      return;
+  // Submit an expense bill (header + all line items) — one bill per submit
+  const handleSubmitExpenseRecord = async (
+    values: ExpenseRecordFormValues,
+  ): Promise<boolean> => {
+    if (!values.items || values.items.length === 0) {
+      toast.error("ต้องมีรายการค่าใช้จ่ายอย่างน้อย 1 รายการ");
+      return false;
     }
-    const cleanTitle = values.title.trim() || values.vendorName.trim();
-    if (!cleanTitle) {
-      toast.error("กรุณาระบุรายละเอียดรายการ หรือชื่อผู้จำหน่าย");
-      return;
+    const items = values.items.map((it) => ({
+      categoryId: it.categoryId || categories[0]?.id || 0,
+      title: it.title.trim(),
+      amount: parseFloat(it.amount) || 0,
+    }));
+    for (let i = 0; i < items.length; i++) {
+      const prefix = items.length > 1 ? `รายการที่ ${i + 1}: ` : "";
+      if (!items[i].categoryId) {
+        toast.error(`${prefix}กรุณาเลือกหมวดหมู่รายจ่าย`);
+        return false;
+      }
+      if (isNaN(items[i].amount) || items[i].amount <= 0) {
+        toast.error(`${prefix}กรุณาระบุยอดเงินที่มากกว่า 0`);
+        return false;
+      }
+      if (!items[i].title) {
+        toast.error(`${prefix}กรุณาระบุรายละเอียดรายการ`);
+        return false;
+      }
     }
-    const catId = values.categoryId || categories[0]?.id || 0;
-    if (!catId) {
-      toast.error("กรุณาเลือกหมวดหมู่รายจ่าย");
-      return;
-    }
+    const totalAmount = items.reduce((sum, it) => sum + it.amount, 0);
 
+    const isEdit = Boolean(editingRecord && values.id);
     setSavingRecord(true);
     try {
-      const isEdit = Boolean(editingRecord && values.id);
       const url = isEdit
         ? `/api/expenses/records/${values.id}`
         : "/api/expenses/records";
@@ -564,12 +621,14 @@ export function ExpensesManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           entryDate: values.entryDate,
-          categoryId: catId,
-          amount: amountNum,
+          useDate: values.useDate || "",
+          categoryId: items[0].categoryId,
+          amount: totalAmount,
+          title: items[0].title,
+          items,
           vendorName: values.vendorName.trim(),
           vendorTaxId: values.vendorTaxId.trim(),
           taxInvoiceNo: values.taxInvoiceNo.trim(),
-          title: cleanTitle,
           note: values.note.trim(),
           vatType: values.vatType,
           whtRate: parseFloat(values.whtRate) || 0,
@@ -591,12 +650,14 @@ export function ExpensesManager({
       setAddRecordOpen(false);
       setEditingRecord(null);
       await refreshData(selectedYear);
-      if (detailSheetOpen && sheetYearMonth === values.entryDate.slice(0, 7)) {
+      if (detailSheetOpen && sheetYearMonth) {
         await loadMonthRecords(sheetYearMonth, sheetCategoryId ?? undefined);
       }
       router.refresh();
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+      return false;
     } finally {
       setSavingRecord(false);
     }
@@ -634,6 +695,60 @@ export function ExpensesManager({
     } finally {
       setUpdatingStatusId(null);
     }
+  };
+
+  // Assign / clear the "use date" (month the bill is recorded in)
+  const handleChangeUseDate = async (
+    id: number,
+    useDate: string,
+  ): Promise<boolean> => {
+    setSavingUseDateId(id);
+    try {
+      const res = await fetch(`/api/expenses/records/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useDate }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || "ไม่สามารถบันทึกวันที่ใช้ได้");
+      }
+      const rec = json.record as ExpenseRecord | undefined;
+      toast.success(
+        useDate
+          ? `กำหนดวันที่ใช้ ${rec?.documentNo || ""} เป็น ${useDate} สำเร็จ`
+          : `ล้างวันที่ใช้ ${rec?.documentNo || ""} แล้ว`,
+      );
+      if (rec) {
+        setVoucherRecord((prev) =>
+          prev && prev.id === rec.id ? rec : prev,
+        );
+      }
+      await refreshData(selectedYear);
+      if (detailSheetOpen && sheetYearMonth) {
+        await loadMonthRecords(sheetYearMonth, sheetCategoryId ?? undefined);
+      }
+      router.refresh();
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+      return false;
+    } finally {
+      setSavingUseDateId(null);
+    }
+  };
+
+  // From the "ยังไม่ได้กำหนดเดือนที่ใช้" tab: after assigning, jump to the calendar month
+  const handleAssignUseDateAndOpenCalendar = async (
+    id: number,
+    useDate: string,
+  ): Promise<boolean> => {
+    const ok = await handleChangeUseDate(id, useDate);
+    if (ok && useDate) {
+      setCalendarMonth(useDate.slice(0, 7));
+      setActiveTab("calendar");
+    }
+    return ok;
   };
 
   // Load Itemized Records for Sheet
@@ -753,32 +868,46 @@ export function ExpensesManager({
 
       {/* Main Tabs Navigation & Global Actions (Single Clean Header Row) */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full gap-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="max-w-full overflow-x-auto pb-0.5 scrollbar-none">
-            <TabsList className="h-10 bg-white border border-slate-200 p-1 rounded-xl shadow-2xs">
+        <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 w-full lg:flex-1 lg:overflow-x-auto lg:pb-0.5">
+            <TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-1 bg-white border border-slate-200 p-1 rounded-xl shadow-2xs lg:w-fit lg:flex-nowrap">
               <TabsTrigger
                 value="ledger"
-                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 rounded-lg px-3.5 py-1.5 transition-all"
+                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
               >
                 <FileTextIcon className="size-3.5" />
                 รายการบิลค่าใช้จ่าย ({records.filter((r) => r.paymentStatus !== "void").length})
               </TabsTrigger>
               <TabsTrigger
                 value="table"
-                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 rounded-lg px-3.5 py-1.5 transition-all"
+                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
               >
                 <FileSpreadsheetIcon className="size-3.5" />
                 สรุปกำไรสุทธิรายเดือน
               </TabsTrigger>
+              <TabsTrigger
+                value="use-date"
+                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
+              >
+                <CalendarIcon className="size-3.5" />
+                บิลที่ยังไม่ได้กำหนดเดือนที่ใช้ ({data.missingUseDateRecords.length})
+              </TabsTrigger>
+              <TabsTrigger
+                value="calendar"
+                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
+              >
+                <CalendarDaysIcon className="size-3.5" />
+                ปฏิทินเดือนที่ใช้
+              </TabsTrigger>
             </TabsList>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 gap-1.5 px-3.5 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs rounded-lg"
+              className="h-9 gap-1.5 grow px-3.5 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs rounded-lg sm:grow-0"
               onClick={() => setManageCategoriesOpen(true)}
             >
               <Settings2Icon className="size-3.5 text-slate-500" />
@@ -788,7 +917,7 @@ export function ExpensesManager({
             <Button
               type="button"
               size="sm"
-              className="h-9 gap-1.5 px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg"
+              className="h-9 gap-1.5 grow px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg sm:grow-0"
               onClick={() => openCreateRecordModal()}
             >
               <PlusIcon className="size-4" />
@@ -821,6 +950,30 @@ export function ExpensesManager({
             onAddCategory={() => setAddCategoryOpen(true)}
             deletingRecordId={deletingRecordId}
             updatingStatusId={updatingStatusId}
+          />
+        </TabsContent>
+
+        {/* TAB 2: Bills that have no "use date" assigned yet */}
+        <TabsContent value="use-date" className="mt-2 flex flex-col gap-3">
+          <ExpenseUseDateTab
+            records={data.missingUseDateRecords}
+            savingId={savingUseDateId}
+            onAssignUseDate={handleAssignUseDateAndOpenCalendar}
+            onCreateNew={() => openCreateRecordModal()}
+          />
+        </TabsContent>
+
+        {/* TAB 3: Calendar by use date — pick a month, view bills, print vouchers */}
+        <TabsContent value="calendar" className="mt-2 flex flex-col gap-3">
+          <ExpenseUseDateCalendarTab
+            months={data.useDateMonths}
+            selectedMonth={calendarMonth}
+            onSelectMonth={setCalendarMonth}
+            onPrintVoucher={(rec) => {
+              setVoucherRecord(rec);
+              setVoucherOpen(true);
+            }}
+            onCreateNew={() => openCreateRecordModal()}
           />
         </TabsContent>
 
@@ -1777,6 +1930,10 @@ export function ExpensesManager({
         onOpenChange={setVoucherOpen}
         record={voucherRecord}
         seller={seller}
+        onChangeUseDate={handleChangeUseDate}
+        savingUseDate={
+          savingUseDateId !== null && voucherRecord?.id === savingUseDateId
+        }
       />
 
       {/* Sheet: Month Detail List */}
@@ -1803,7 +1960,14 @@ export function ExpensesManager({
               onClick={() => {
                 openCreateRecordModal({
                   entryDate: sheetYearMonth ? `${sheetYearMonth}-01` : undefined,
-                  categoryId: sheetCategoryId ?? undefined,
+                  items: [
+                    {
+                      categoryId:
+                        sheetCategoryId ?? data.categories[0]?.id ?? 0,
+                      title: "",
+                      amount: "",
+                    },
+                  ],
                 });
               }}
             >
