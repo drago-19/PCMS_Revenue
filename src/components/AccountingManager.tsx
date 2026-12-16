@@ -1973,7 +1973,7 @@ export function AccountingManager({
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[880px] border-collapse text-left text-[13px]">
                   <thead className="bg-sky-600 text-white">
                     <tr>
@@ -2288,6 +2288,218 @@ export function AccountingManager({
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* มือถือ: การ์ดต่อใบสำคัญ (ตารางซ่อนบนจอ <768px) */}
+              <div className="flex flex-col gap-2 p-3 md:hidden">
+                {pagedJournals.map((voucher) => {
+                  const bookMeta = JOURNAL_BOOK_META[voucher.journalType];
+                  const isChecked = selectedJournalIds.has(voucher.id);
+                  const isManualEditable =
+                    voucher.sourceType === "manual" && Boolean(voucher.dbId);
+                  return (
+                    <div
+                      key={voucher.id}
+                      onClick={() => setSelectedVoucher(voucher)}
+                      className={cn(
+                        "flex cursor-pointer flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-2xs transition-colors",
+                        isChecked && "border-sky-300 bg-sky-50/40",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`เลือกใบสำคัญ ${voucher.documentNo}`}
+                            checked={isChecked}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setSelectedJournalIds((prev) => {
+                                const next = new Set(prev);
+                                if (checked) next.add(voucher.id);
+                                else next.delete(voucher.id);
+                                return next;
+                              });
+                            }}
+                            className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-border accent-sky-600"
+                          />
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-[13px] font-bold text-sky-700">
+                                {voucher.documentNo}
+                              </span>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "px-1.5 py-0 text-[10px] font-bold",
+                                  bookMeta.badgeClass,
+                                )}
+                              >
+                                {voucher.journalType}
+                              </Badge>
+                            </div>
+                            <span className="text-[11px] text-muted-foreground">
+                              {formatThaiDate(voucher.entryDate)} · {bookMeta.label}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-[13.5px] font-bold text-foreground">
+                          {formatBaht(voucher.totalDebit)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <div className="text-[12.5px] font-semibold text-foreground">
+                          {voucher.description}
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          {voucher.lines.map((l, i) => (
+                            <div
+                              key={i}
+                              className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2 py-1 text-[11px]"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <strong className="font-mono text-foreground">
+                                  {l.accountCode}
+                                </strong>{" "}
+                                <span className="text-muted-foreground">
+                                  {l.accountName}
+                                </span>
+                              </span>
+                              <span
+                                className={cn(
+                                  "shrink-0 whitespace-nowrap font-mono font-semibold",
+                                  l.debit > 0
+                                    ? "text-sky-700"
+                                    : "text-amber-800",
+                                )}
+                              >
+                                {l.debit > 0
+                                  ? `เดบิต ${formatBaht(l.debit)}`
+                                  : `เครดิต ${formatBaht(l.credit)}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
+                        {isManualEditable && voucher.dbId ? (
+                          <Select
+                            value={voucher.status}
+                            onValueChange={(val) =>
+                              handleUpdateJournalStatus(
+                                voucher.dbId!,
+                                val as "approved" | "pending" | "void",
+                              )
+                            }
+                          >
+                            <SelectTrigger
+                              aria-label={`เปลี่ยนสถานะเอกสาร ${voucher.documentNo}`}
+                              className={cn(
+                                "h-8 min-h-8 w-[132px] rounded-full border px-2.5 text-[11.5px] font-bold",
+                                voucher.status === "approved"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : voucher.status === "pending"
+                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                    : "border-slate-200 bg-slate-100 text-slate-600",
+                              )}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="approved">อนุมัติแล้ว</SelectItem>
+                              <SelectItem value="pending">รอดำเนินการ</SelectItem>
+                              <SelectItem value="void">ยกเลิก</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold",
+                              voucher.status === "approved"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : voucher.status === "pending"
+                                  ? "bg-amber-50 text-amber-800"
+                                  : "bg-slate-100 text-slate-600",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-2 rounded-full",
+                                voucher.status === "approved"
+                                  ? "bg-emerald-500"
+                                  : voucher.status === "pending"
+                                    ? "bg-amber-500"
+                                    : "bg-slate-400",
+                              )}
+                            />
+                            {voucher.status === "approved"
+                              ? voucher.sourceType === "sales" ||
+                                voucher.sourceType === "receipt"
+                                ? "ผูกจากไฟล์รายได้แล้ว"
+                                : "อนุมัติแล้ว"
+                              : voucher.status === "pending"
+                                ? "รอดำเนินการ"
+                                : "ยกเลิก"}
+                          </span>
+                        )}
+
+                        <div
+                          className="flex items-center gap-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`ดูใบสำคัญ ${voucher.documentNo}`}
+                            onClick={() => setSelectedVoucher(voucher)}
+                          >
+                            <EyeIcon className="size-4 text-sky-700" />
+                          </Button>
+                          {isManualEditable && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`แก้ไขใบสำคัญ ${voucher.documentNo}`}
+                              onClick={() => handleEditVoucher(voucher)}
+                            >
+                              <PencilIcon className="size-4 text-amber-700" />
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`สร้างซ้ำใบสำคัญ ${voucher.documentNo}`}
+                            onClick={() => handleDuplicateVoucher(voucher)}
+                          >
+                            <CopyIcon className="size-4 text-emerald-700" />
+                          </Button>
+                          {isManualEditable && voucher.dbId && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`ลบสมุดรายวัน ${voucher.documentNo}`}
+                              onClick={() =>
+                                handleDeleteManualJournal(
+                                  voucher.dbId!,
+                                  voucher.documentNo,
+                                )
+                              }
+                            >
+                              <Trash2Icon className="size-4 text-muted-foreground hover:text-destructive" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Pagination Footer (Matching FlowAccount) */}

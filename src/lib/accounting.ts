@@ -1150,15 +1150,59 @@ export async function getAccountingOverview(
     const docSuffix = exp.documentNo.replace(/^EXP/, "");
 
     // UV: สมุดรายวันซื้อ (ตั้งค่าใช้จ่าย + ภาษีซื้อ คู่กับ เจ้าหนี้การค้า)
-    const uvLines: JournalEntryLine[] = [
-      {
+    // บิลที่มีหลายรายการย่อย → เดบิตแยกบรรทัดตามรายการ (บัญชี/หมวดของรายการนั้น + ยอดก่อน VAT ตามสัดส่วน)
+    const uvLines: JournalEntryLine[] = [];
+    const itemsForJournal =
+      exp.items && exp.items.length > 0
+        ? exp.items
+        : [
+            {
+              seq: 1,
+              categoryId: exp.categoryId,
+              categoryName: exp.categoryName,
+              categoryAccountCode: exp.categoryAccountCode,
+              categoryColor: exp.categoryColor,
+              title: exp.title,
+              amount: exp.amount,
+            },
+          ];
+    const rawTotal = round2(
+      itemsForJournal.reduce((sum, it) => sum + (Number(it.amount) || 0), 0),
+    );
+    for (const it of itemsForJournal) {
+      const code = (it.categoryAccountCode || "").trim();
+      const accountCode = code && accountMap.has(code) ? code : code || "53032.99";
+      const accountName = getAccountName(accountCode, it.categoryName);
+      const itemAmount = Number(it.amount) || 0;
+      const itemSubtotal =
+        rawTotal > 0 ? round2((subtotal * itemAmount) / rawTotal) : subtotal;
+      if (itemSubtotal <= 0) continue;
+      uvLines.push({
+        accountCode,
+        accountName,
+        debit: itemSubtotal,
+        credit: 0,
+        memo: it.title || it.categoryName,
+      });
+    }
+    if (uvLines.length === 0) {
+      uvLines.push({
         accountCode: expAccountCode,
         accountName: expAccountName,
         debit: subtotal,
         credit: 0,
         memo: exp.title || exp.categoryName,
-      },
-    ];
+      });
+    } else {
+      // ปัดเศษสตางค์ให้ผลรวมเดบิตเท่ากับยอดก่อน VAT ของบิลเป๊ะ
+      const sumDebit = round2(uvLines.reduce((s, l) => s + l.debit, 0));
+      const diff = round2(subtotal - sumDebit);
+      if (diff !== 0) {
+        uvLines[uvLines.length - 1].debit = round2(
+          uvLines[uvLines.length - 1].debit + diff,
+        );
+      }
+    }
     if (vat > 0) {
       uvLines.push({
         accountCode: "17111",
@@ -1186,7 +1230,10 @@ export async function getAccountingOverview(
       yearMonth: exp.yearMonth,
       contactName: exp.vendorName || "ผู้จำหน่ายทั่วไป",
       referenceNo: exp.taxInvoiceNo || exp.documentNo,
-      description: `${exp.title || exp.categoryName} (${exp.documentNo})`,
+      description:
+        exp.items.length > 1
+          ? `${exp.items[0].title || exp.categoryName} และอีก ${exp.items.length - 1} รายการ (${exp.documentNo})`
+          : `${exp.title || exp.categoryName} (${exp.documentNo})`,
       remarks: exp.note || `เชื่อมอัตโนมัติจากบิลรายจ่าย ${exp.documentNo}`,
       totalDebit: totalAmount,
       totalCredit: totalAmount,
