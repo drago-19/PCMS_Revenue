@@ -42,6 +42,7 @@ import {
 } from "@/components/AccountingVatTab";
 import { ExpensesManager } from "@/components/ExpensesManager";
 import { Badge } from "@/components/ui/badge";
+import { TabSelect } from "@/components/ui/tab-select";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -1124,10 +1125,34 @@ export function AccountingManager({
 
       {/* Main Navigation Bar: הבัญชีแยกประเภท vs สมุดรายวัน 5 เล่ม + Action Buttons */}
       <div className="no-print flex flex-col justify-between gap-1.5 rounded-2xl border border-border bg-card p-2 lg:flex-row lg:items-center">
+        <TabSelect
+          ariaLabel="เลือกมุมมองระบบบริหารบัญชี"
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+          options={[
+            {
+              value: "ledger",
+              label: "บัญชีแยกประเภท",
+              count: initialData.categoryCounts.all,
+            },
+            {
+              value: "journals",
+              label: "สมุดรายวัน 5 เล่ม",
+              count: initialData.journalCounts.all,
+            },
+            { value: "reports", label: "รายงาน & ปิดงบ" },
+            { value: "vat", label: "ภาษี ภ.พ.30" },
+            {
+              value: "expenses",
+              label: "บิลรายจ่าย",
+              count: safeExpensesData.records?.length ?? 0,
+            },
+          ]}
+        />
         <div
           role="tablist"
           aria-label="มุมมองระบบบริหารบัญชี"
-          className="flex flex-wrap items-center gap-1"
+          className="hidden w-full items-center gap-1 lg:flex lg:w-auto lg:flex-wrap"
         >
           <button
             type="button"
@@ -1240,7 +1265,7 @@ export function AccountingManager({
           </button>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 lg:w-auto">
           {activeTab === "reports" && (
             <FlowAccountPeriodPopover
               selectedPeriod={selectedPeriod}
@@ -1257,7 +1282,7 @@ export function AccountingManager({
               setEditingCoaAccount(null);
               setManageCoaOpen(true);
             }}
-            className="min-h-10 gap-1.5 px-2.5 text-[12px] font-semibold"
+            className="min-h-10 flex-1 gap-1.5 px-2.5 text-[12px] font-semibold lg:flex-none"
           >
             <Settings2Icon className="size-3.5 text-sky-700" />
             บริหารผังบัญชี
@@ -1274,7 +1299,7 @@ export function AccountingManager({
               });
               setCreateJvOpen(true);
             }}
-            className="min-h-10 gap-1.5 bg-sky-600 px-2.5 text-[12px] font-bold text-white hover:bg-sky-700"
+            className="min-h-10 flex-1 gap-1.5 bg-sky-600 px-2.5 text-[12px] font-bold text-white hover:bg-sky-700 lg:flex-none"
           >
             <PlusIcon className="size-3.5" />
             {activeTab === "journals" && journalBookFilter !== "all"
@@ -1423,7 +1448,21 @@ export function AccountingManager({
             })}
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
+          <div className="flex flex-col gap-2 border-t border-border pt-2.5">
+            <TabSelect
+              ariaLabel="เลือกเล่มสมุดรายวัน"
+              value={journalBookFilter}
+              onValueChange={(v) => setJournalBookFilter(v as JournalBookFilter)}
+              options={[
+                { value: "all", label: "สมุดรายวันทั้งหมด", count: initialData.journalCounts.all },
+                { value: "JV", label: "สมุดรายวันทั่วไป", count: initialData.journalCounts.JV },
+                { value: "UV", label: "สมุดรายวันซื้อ", count: initialData.journalCounts.UV },
+                { value: "SV", label: "สมุดรายวันขาย", count: initialData.journalCounts.SV },
+                { value: "PV", label: "สมุดรายวันจ่าย", count: initialData.journalCounts.PV },
+                { value: "RV", label: "สมุดรายวันรับ", count: initialData.journalCounts.RV },
+              ]}
+            />
+            <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
             <span className="mr-1 inline-flex items-center gap-1.5 text-[12px] font-bold text-foreground">
               <BookOpenTextIcon className="size-3.5 text-sky-700" />
               สมุดรายวัน:
@@ -1465,6 +1504,7 @@ export function AccountingManager({
                 </button>
               );
             })}
+            </div>
           </div>
         )}
       </Card>
@@ -1649,7 +1689,7 @@ export function AccountingManager({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[1080px] border-collapse text-left text-[13px]">
               <thead className="bg-sky-600 text-white">
                 <tr>
                   <th className="w-[44px] px-3 py-3 text-center">
@@ -1698,7 +1738,7 @@ export function AccountingManager({
                         ))}
                     </button>
                   </th>
-                  <th className="px-4 py-3 font-semibold">
+                  <th className="min-w-[220px] px-4 py-3 font-semibold">
                     ชื่อ / รายละเอียด
                   </th>
                   <th className="w-[240px] px-4 py-3 font-semibold">
@@ -1974,7 +2014,7 @@ export function AccountingManager({
           ) : (
             <>
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[960px] border-collapse text-left text-[13px]">
+                <table className="w-full min-w-[1040px] border-collapse text-left text-[13px]">
                   <thead className="bg-sky-600 text-white">
                     <tr>
                       <th className="w-[44px] px-3 py-3 text-center">
@@ -2001,7 +2041,7 @@ export function AccountingManager({
                           className="size-4 cursor-pointer rounded border-white/60 accent-sky-800"
                         />
                       </th>
-                      <th className="w-[110px] px-4 py-3 font-semibold">
+                      <th className="w-[100px] px-3 py-3 font-semibold">
                         <button
                           type="button"
                           onClick={() => {
@@ -2025,13 +2065,13 @@ export function AccountingManager({
                             ))}
                         </button>
                       </th>
-                      <th className="w-[170px] px-4 py-3 font-semibold">
+                      <th className="w-[150px] px-3 py-3 font-semibold">
                         เลขที่เอกสาร
                       </th>
                       <th className="px-4 py-3 font-semibold">
                         คำอธิบายรายการย่อย / คู่บัญชี
                       </th>
-                      <th className="w-[130px] px-4 py-3 text-right font-semibold">
+                      <th className="w-[110px] px-3 py-3 text-right font-semibold">
                         <button
                           type="button"
                           onClick={() => {
@@ -2055,10 +2095,10 @@ export function AccountingManager({
                             ))}
                         </button>
                       </th>
-                      <th className="w-[140px] px-4 py-3 font-semibold">
+                      <th className="w-[110px] px-3 py-3 font-semibold">
                         สถานะ
                       </th>
-                      <th className="w-[120px] px-3 py-3 text-center font-semibold">
+                      <th className="w-[90px] px-2 py-3 text-center font-semibold">
                         จัดการ
                       </th>
                     </tr>
@@ -2120,17 +2160,17 @@ export function AccountingManager({
                               {bookMeta.label}
                             </div>
                           </td>
-                          <td className="px-4 py-3.5">
+                          <td className="px-3 py-3.5">
                             <div className="font-semibold text-foreground">
                               {voucher.description}
                             </div>
                             <div className="mt-1.5 flex flex-col gap-1">
-                              {voucher.lines.slice(0, 4).map((l, i) => (
+                              {voucher.lines.slice(0, 1).map((l, i) => (
                                 <div
                                   key={i}
                                   className="flex items-start gap-2 rounded-md bg-muted/60 px-2 py-1 text-[11.5px] leading-snug"
                                 >
-                                  <span className="w-[62px] shrink-0 font-mono font-semibold text-foreground">
+                                  <span className="w-[56px] shrink-0 font-mono font-semibold text-foreground">
                                     {l.accountCode}
                                   </span>
                                   <span className="min-w-0 flex-1 text-muted-foreground">
@@ -2138,7 +2178,7 @@ export function AccountingManager({
                                   </span>
                                   <span
                                     className={cn(
-                                      "shrink-0 whitespace-nowrap font-mono font-semibold",
+                                      "shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold",
                                       l.debit > 0
                                         ? "text-sky-700"
                                         : "text-amber-800",
@@ -2150,9 +2190,10 @@ export function AccountingManager({
                                   </span>
                                 </div>
                               ))}
-                              {voucher.lines.length > 4 && (
+                              {voucher.lines.length > 1 && (
                                 <span className="text-[11px] text-muted-foreground">
-                                  … และอีก {voucher.lines.length - 4} บรรทัด
+                                  … และอีก {voucher.lines.length - 1} บรรทัด
+                                  (คลิกที่แถวเพื่อดูทั้งหมด)
                                 </span>
                               )}
                             </div>
@@ -2360,7 +2401,7 @@ export function AccountingManager({
                           {voucher.description}
                         </div>
                         <div className="flex flex-col gap-1">
-                          {voucher.lines.map((l, i) => (
+                          {voucher.lines.slice(0, 1).map((l, i) => (
                             <div
                               key={i}
                               className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2 py-1 text-[11px]"
@@ -2387,6 +2428,12 @@ export function AccountingManager({
                               </span>
                             </div>
                           ))}
+                          {voucher.lines.length > 1 && (
+                            <span className="text-[11px] text-muted-foreground">
+                              … และอีก {voucher.lines.length - 1} บรรทัด
+                              (แตะที่การ์ดเพื่อดูทั้งหมด)
+                            </span>
+                          )}
                         </div>
                       </div>
 

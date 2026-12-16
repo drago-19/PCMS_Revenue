@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import { ExpenseLedgerTab } from "@/components/ExpenseLedgerTab";
 import { ExpenseUseDateCalendarTab } from "@/components/ExpenseUseDateCalendarTab";
+import { TabSelect } from "@/components/ui/tab-select";
 import { ExpenseUseDateTab } from "@/components/ExpenseUseDateTab";
 import {
   ExpenseRecordFormDialog,
@@ -870,7 +871,26 @@ export function ExpensesManager({
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full gap-3">
         <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 w-full lg:flex-1 lg:overflow-x-auto lg:pb-0.5">
-            <TabsList className="flex h-auto w-full flex-wrap items-center justify-start gap-1 bg-white border border-slate-200 p-1 rounded-xl shadow-2xs lg:w-fit lg:flex-nowrap">
+            <TabSelect
+              ariaLabel="เลือกแท็บบิลค่าใช้จ่าย"
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+              options={[
+                {
+                  value: "ledger",
+                  label: "รายการบิลค่าใช้จ่าย",
+                  count: records.filter((r) => r.paymentStatus !== "void").length,
+                },
+                { value: "table", label: "สรุปกำไรสุทธิรายเดือน" },
+                {
+                  value: "use-date",
+                  label: "บิลที่ยังไม่ได้กำหนดเดือนที่ใช้",
+                  count: data.missingUseDateRecords.length,
+                },
+                { value: "calendar", label: "ปฏิทินเดือนที่ใช้" },
+              ]}
+            />
+            <TabsList className="hidden h-auto w-full flex-wrap items-center justify-start gap-1 bg-white border border-slate-200 p-1 rounded-xl shadow-2xs lg:flex lg:w-fit lg:flex-nowrap">
               <TabsTrigger
                 value="ledger"
                 className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
@@ -1026,7 +1046,7 @@ export function ExpensesManager({
           {/* Table Container - Fixed, readable width, will never overflow sideways */}
           <Card className="overflow-hidden border border-slate-200 bg-white shadow-2xs rounded-xl">
             <div className="overflow-x-auto">
-              <Table className="min-w-[920px] text-xs">
+              <Table variant="default" className="min-w-[920px] text-xs">
                 <TableHeader sticky={false} className="bg-[#f8fafc] border-b border-slate-200">
                   <TableRow className="border-b border-slate-200">
                     <TableHead sticky={false} className="w-[130px] font-bold text-slate-800">
@@ -1502,7 +1522,8 @@ export function ExpensesManager({
                   </p>
                 </div>
               ) : (
-                <Table className="text-xs">
+                <div className="overflow-x-auto">
+                <Table variant="default" className="min-w-[520px] text-xs">
                   <TableHeader sticky={false} className="bg-[#f8fafc] border-b border-slate-200">
                     <TableRow>
                       <TableHead sticky={false} className="w-12 text-center font-bold text-slate-700">#</TableHead>
@@ -1560,6 +1581,7 @@ export function ExpensesManager({
                     ))}
                   </TableBody>
                 </Table>
+                </div>
               )}
             </div>
           </div>

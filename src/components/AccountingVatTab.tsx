@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TabSelect } from "@/components/ui/tab-select";
 import {
   Select,
   SelectContent,
@@ -487,10 +488,42 @@ export function AccountingVatTab({
 
       {/* Sub-navigation & Action Bar */}
       <Card className="no-print flex flex-col justify-between gap-1.5 p-2 lg:flex-row lg:items-center">
+        <TabSelect
+          ariaLabel="เลือกประเภทรายงานภาษีมูลค่าเพิ่ม"
+          value={subView}
+          onValueChange={(v) => setSubView(v as typeof subView)}
+          options={[
+            {
+              value: "input_docs",
+              label: "จัดการเอกสารภาษีซื้อ",
+              count: allActiveExpenseRecords.length,
+            },
+            {
+              value: "pp30_summary",
+              label: "เตรียมแบบภาษีรายเดือน",
+              count: monthlyVatRows.length,
+            },
+            {
+              value: "pp36_report",
+              label: "รายงานภาษีซื้อ ภ.พ.36",
+              count: pp36Records.length,
+            },
+            {
+              value: "input_vat",
+              label: "รายงานภาษีซื้อ ภ.พ.30",
+              count: inputVatRecords.length,
+            },
+            {
+              value: "output_vat",
+              label: "รายงานภาษีขาย ภ.พ.30",
+              count: outputVatRows.length,
+            },
+          ]}
+        />
         <div
           role="tablist"
           aria-label="ประเภทรายงานภาษีมูลค่าเพิ่ม"
-          className="flex flex-wrap items-center gap-1"
+          className="hidden flex-wrap items-center gap-1 lg:flex"
         >
           <button
             type="button"

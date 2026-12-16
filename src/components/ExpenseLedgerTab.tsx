@@ -23,6 +23,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TabSelect } from "@/components/ui/tab-select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -398,8 +399,27 @@ export function ExpenseLedgerTab({
       <div className="flex flex-col gap-3 border-b border-slate-200 bg-white p-3.5 sm:px-4">
         {/* Top Row: Status Pills on Left + Filters & Search & Export on Right */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Status Filter Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Status Filter: dropdown บนจอแคบ / ปุ่มกลมบนจอใหญ่ */}
+          <TabSelect
+            ariaLabel="กรองตามสถานะบิล"
+            value={statusFilter}
+            onValueChange={setStatusFilter}
+            options={[
+              { value: "all", label: "แสดงทั้งหมด", count: filterCounts.all },
+              { value: "paid", label: "ชำระเงินแล้ว", count: filterCounts.paid },
+              { value: "pending", label: "รอชำระ", count: filterCounts.pending },
+              ...(filterCounts.vat > 0
+                ? [{ value: "vat", label: "VAT 7%", count: filterCounts.vat }]
+                : []),
+              ...(filterCounts.wht > 0
+                ? [{ value: "wht", label: "หัก ณ ที่จ่าย", count: filterCounts.wht }]
+                : []),
+              ...(filterCounts.voided > 0
+                ? [{ value: "void", label: "ยกเลิก", count: filterCounts.voided }]
+                : []),
+            ]}
+          />
+          <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
             <Button
               type="button"
               size="sm"
@@ -850,7 +870,7 @@ export function ExpenseLedgerTab({
 
                         {rec.items.length > 1 ? (
                           <div className="flex flex-col gap-0.5 text-[11px] text-slate-500">
-                            {rec.items.slice(0, 2).map((it, i) => (
+                            {rec.items.slice(0, 1).map((it, i) => (
                               <span
                                 key={i}
                                 className="truncate max-w-[260px]"
@@ -861,9 +881,10 @@ export function ExpenseLedgerTab({
                                 </span>
                               </span>
                             ))}
-                            {rec.items.length > 2 && (
+                            {rec.items.length > 1 && (
                               <span className="text-slate-400">
-                                … และอีก {rec.items.length - 2} รายการ
+                                … และอีก {rec.items.length - 1} รายการ
+                                (คลิกที่แถวเพื่อดูทั้งหมด)
                               </span>
                             )}
                           </div>

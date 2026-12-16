@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TabSelect } from "@/components/ui/tab-select";
 import {
   ACCOUNT_TYPE_META,
   JOURNAL_BOOK_META,
@@ -491,7 +492,23 @@ export function AccountingReportsTab({
     <div className="flex flex-col gap-3.5">
       {/* Sub-navigation bar for the 5 Financial Reports & Closing Entry */}
       <Card className="no-print flex flex-col justify-between gap-1.5 p-2 lg:flex-row lg:items-center">
-        <div className="flex flex-wrap items-center gap-1">
+        <TabSelect
+          ariaLabel="เลือกรายงาน"
+          value={subTab}
+          onValueChange={(v) => setSubTab(v as typeof subTab)}
+          options={[
+            { value: "trial_balance", label: "งบทดลอง" },
+            { value: "income_statement", label: "งบกำไรขาดทุน" },
+            { value: "balance_sheet", label: "งบฐานะการเงิน" },
+            {
+              value: "movements",
+              label: "รายการเคลื่อนไหว",
+              count: movementLines.length,
+            },
+            { value: "closing", label: "ปิดงบบัญชี รายได้และค่าใช้จ่าย" },
+          ]}
+        />
+        <div className="hidden flex-wrap items-center gap-1 lg:flex">
           <button
             type="button"
             onClick={() => setSubTab("trial_balance")}
@@ -641,13 +658,13 @@ export function AccountingReportsTab({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-[12.5px]">
+            <table className="w-full min-w-[1040px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-700 text-white">
                 <tr>
                   <th className="w-[120px] px-4 py-2.5 font-semibold">
                     รหัสบัญชี
                   </th>
-                  <th className="px-4 py-2.5 font-semibold">ชื่อบัญชี</th>
+                  <th className="min-w-[220px] px-4 py-2.5 font-semibold">ชื่อบัญชี</th>
                   <th className="w-[130px] px-3 py-2.5 font-semibold">
                     หมวดบัญชี
                   </th>
@@ -1041,13 +1058,13 @@ export function AccountingReportsTab({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-left text-[12.5px]">
+            <table className="w-full min-w-[980px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-700 text-white">
                 <tr>
                   <th className="w-[115px] px-3.5 py-2.5 font-semibold">วันที่</th>
                   <th className="w-[165px] px-3 py-2.5 font-semibold">เลขที่ใบสำคัญ</th>
                   <th className="w-[105px] px-3 py-2.5 font-semibold">รหัสบัญชี</th>
-                  <th className="px-3 py-2.5 font-semibold">ชื่อบัญชี / คำอธิบายรายการ</th>
+                  <th className="min-w-[240px] px-3 py-2.5 font-semibold">ชื่อบัญชี / คำอธิบายรายการ</th>
                   <th className="w-[140px] px-3 py-2.5 text-right font-semibold">
                     เดบิต
                   </th>
@@ -1180,11 +1197,11 @@ export function AccountingReportsTab({
           </div>
 
           <div className="mt-4 overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[680px] border-collapse text-left text-[12.5px]">
+            <table className="w-full min-w-[880px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-600 text-white">
                 <tr>
                   <th className="w-[120px] px-4 py-2.5 font-semibold">รหัสบัญชี</th>
-                  <th className="px-4 py-2.5 font-semibold">ชื่อบัญชีที่ต้องโอนปิดงบ</th>
+                  <th className="min-w-[240px] px-4 py-2.5 font-semibold">ชื่อบัญชีที่ต้องโอนปิดงบ</th>
                   <th className="w-[140px] px-3 py-2.5 font-semibold">หมวดหมู่</th>
                   <th className="w-[155px] px-3 py-2.5 text-right font-semibold">
                     เดบิต ปิดบัญชี
@@ -1295,12 +1312,12 @@ export function AccountingReportsTab({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] border-collapse text-left text-[12.5px]">
+                <table className="w-full min-w-[840px] border-collapse text-left text-[12.5px]">
                   <thead className="bg-muted/40 text-foreground">
                     <tr>
                       <th className="w-[120px] px-4 py-2.5 font-semibold">วันที่</th>
                       <th className="w-[150px] px-3 py-2.5 font-semibold">เลขที่เอกสาร</th>
-                      <th className="px-3 py-2.5 font-semibold">คำอธิบายรอบปิดบัญชี</th>
+                      <th className="min-w-[240px] px-3 py-2.5 font-semibold">คำอธิบายรอบปิดบัญชี</th>
                       <th className="w-[140px] px-3 py-2.5 text-right font-semibold">ยอดรวมสุทธิ</th>
                       <th className="w-[120px] px-4 py-2.5 font-semibold">สถานะ</th>
                     </tr>
