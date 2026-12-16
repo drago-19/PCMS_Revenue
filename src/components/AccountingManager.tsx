@@ -1974,7 +1974,7 @@ export function AccountingManager({
           ) : (
             <>
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[880px] border-collapse text-left text-[13px]">
+                <table className="w-full min-w-[960px] border-collapse text-left text-[13px]">
                   <thead className="bg-sky-600 text-white">
                     <tr>
                       <th className="w-[44px] px-3 py-3 text-center">
@@ -2001,7 +2001,7 @@ export function AccountingManager({
                           className="size-4 cursor-pointer rounded border-white/60 accent-sky-800"
                         />
                       </th>
-                      <th className="w-[130px] px-4 py-3 font-semibold">
+                      <th className="w-[110px] px-4 py-3 font-semibold">
                         <button
                           type="button"
                           onClick={() => {
@@ -2025,13 +2025,13 @@ export function AccountingManager({
                             ))}
                         </button>
                       </th>
-                      <th className="w-[190px] px-4 py-3 font-semibold">
+                      <th className="w-[170px] px-4 py-3 font-semibold">
                         เลขที่เอกสาร
                       </th>
                       <th className="px-4 py-3 font-semibold">
                         คำอธิบายรายการย่อย / คู่บัญชี
                       </th>
-                      <th className="w-[155px] px-4 py-3 text-right font-semibold">
+                      <th className="w-[130px] px-4 py-3 text-right font-semibold">
                         <button
                           type="button"
                           onClick={() => {
@@ -2055,10 +2055,10 @@ export function AccountingManager({
                             ))}
                         </button>
                       </th>
-                      <th className="w-[155px] px-4 py-3 font-semibold">
+                      <th className="w-[140px] px-4 py-3 font-semibold">
                         สถานะ
                       </th>
-                      <th className="w-[135px] px-3 py-3 text-center font-semibold">
+                      <th className="w-[120px] px-3 py-3 text-center font-semibold">
                         จัดการ
                       </th>
                     </tr>
@@ -2124,31 +2124,37 @@ export function AccountingManager({
                             <div className="font-semibold text-foreground">
                               {voucher.description}
                             </div>
-                            <div className="mt-1 flex flex-wrap gap-1.5">
-                              {voucher.lines.slice(0, 3).map((l, i) => (
-                                <span
+                            <div className="mt-1.5 flex flex-col gap-1">
+                              {voucher.lines.slice(0, 4).map((l, i) => (
+                                <div
                                   key={i}
-                                  className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                                  className="flex items-start gap-2 rounded-md bg-muted/60 px-2 py-1 text-[11.5px] leading-snug"
                                 >
-                                  <strong className="text-foreground">
+                                  <span className="w-[62px] shrink-0 font-mono font-semibold text-foreground">
                                     {l.accountCode}
-                                  </strong>
-                                  <span>{l.accountName}</span>
+                                  </span>
+                                  <span className="min-w-0 flex-1 text-muted-foreground">
+                                    {l.accountName}
+                                  </span>
                                   <span
-                                    className={
+                                    className={cn(
+                                      "shrink-0 whitespace-nowrap font-mono font-semibold",
                                       l.debit > 0
-                                        ? "font-semibold text-sky-700"
-                                        : "font-semibold text-amber-800"
-                                    }
+                                        ? "text-sky-700"
+                                        : "text-amber-800",
+                                    )}
                                   >
-                                    (
                                     {l.debit > 0
                                       ? `เดบิต ${formatBaht(l.debit)}`
                                       : `เครดิต ${formatBaht(l.credit)}`}
-                                    )
                                   </span>
-                                </span>
+                                </div>
                               ))}
+                              {voucher.lines.length > 4 && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  … และอีก {voucher.lines.length - 4} บรรทัด
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono text-[13.5px] font-bold text-foreground">
