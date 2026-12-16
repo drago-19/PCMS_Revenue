@@ -34,6 +34,7 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cash: "เงินสด",
   credit_card: "บัตรเครดิตบริษัท",
   platform_deduct: "หักจากยอดโอนแพลตฟอร์ม",
+  accrued: "ค่าใช้จ่ายค้างจ่าย",
 };
 
 const PAYMENT_STATUS_LABELS: Record<string, string> = {

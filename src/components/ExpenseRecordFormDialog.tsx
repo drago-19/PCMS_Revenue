@@ -968,6 +968,9 @@ export function ExpenseRecordFormDialog({
                   <SelectItem value="platform_deduct" className="text-xs">
                     หักจากยอดโอนแพลตฟอร์ม
                   </SelectItem>
+                  <SelectItem value="accrued" className="text-xs">
+                    ค่าใช้จ่ายค้างจ่าย
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>

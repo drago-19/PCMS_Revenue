@@ -4,7 +4,8 @@ export type ExpensePaymentMethod =
   | "transfer"
   | "cash"
   | "credit_card"
-  | "platform_deduct";
+  | "platform_deduct"
+  | "accrued";
 
 export interface ExpenseCategory {
   id: number;
@@ -205,6 +206,7 @@ export function normalizePaymentMethod(val: unknown): ExpensePaymentMethod {
     val === "cash" ||
     val === "credit_card" ||
     val === "platform_deduct" ||
+    val === "accrued" ||
     val === "transfer"
   ) {
     return val;

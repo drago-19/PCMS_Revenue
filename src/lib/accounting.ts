@@ -1151,7 +1151,11 @@ export async function getAccountingOverview(
     });
 
     // PV: สมุดรายวันจ่าย (เมื่อบิลรายจ่ายชำระเงินแล้ว หรือยกเลิก)
-    if (exp.paymentStatus === "paid" || exp.paymentStatus === "void") {
+    // ช่องทาง "ค่าใช้จ่ายค้างจ่าย" = ยังไม่จ่าย → ไม่มีรายการจ่ายเงิน (เจ้าหนี้การค้ายังค้างใน 21210)
+    if (
+      (exp.paymentStatus === "paid" || exp.paymentStatus === "void") &&
+      exp.paymentMethod !== "accrued"
+    ) {
       const cashOrBankCode =
         exp.paymentMethod === "cash" ? "11111" : "11121.01";
       const cashOrBankName =
