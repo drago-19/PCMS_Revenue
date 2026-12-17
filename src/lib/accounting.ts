@@ -25,6 +25,7 @@ import {
   type LedgerMovementItem,
   type NormalBalance,
 } from "./accounting-types";
+import { getAccountingAutoJournalSettings } from "./accounting-settings";
 import { listExpenseCategories, listExpenseRecords } from "./expenses";
 import { BILLABLE_ORDER_OR_COMPENSATION_SQL } from "./invoice-eligibility";
 
@@ -926,10 +927,19 @@ export async function getAccountingOverview(
         [],
         db,
       );
+    const q7 = () => getAccountingAutoJournalSettings(db);
     if (db) {
-      return [await q1(), await q2(), await q3(), await q4(), await q5(), await q6()] as const;
+      return [
+        await q1(),
+        await q2(),
+        await q3(),
+        await q4(),
+        await q5(),
+        await q6(),
+        await q7(),
+      ] as const;
     }
-    return Promise.all([q1(), q2(), q3(), q4(), q5(), q6()]);
+    return Promise.all([q1(), q2(), q3(), q4(), q5(), q6(), q7()]);
   };
 
   const [
@@ -939,7 +949,10 @@ export async function getAccountingOverview(
     directExpenseRows,
     salesAggs,
     yearMonthRows,
+    autoJournalSettings,
   ] = await runQueries();
+  const autoJournalFromExpenses =
+    autoJournalSettings.autoJournalFromExpenses;
 
   const accountMap = new Map<string, ChartOfAccount>();
   for (const acc of coaList) {
@@ -1032,7 +1045,9 @@ export async function getAccountingOverview(
   }
 
   // 3. Purchase Journal (UV) & Payment Journal (PV) from Expense Records (EXP...) entered by user
+  // ปิดได้ด้วยสวิตช์ "สร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่าย" (app_settings.accounting_auto_journal)
   for (const exp of expenseRecords) {
+    if (!autoJournalFromExpenses) break;
     const expAccountCode =
       exp.categoryAccountCode.trim() &&
       accountMap.has(exp.categoryAccountCode.trim())
@@ -1217,6 +1232,7 @@ export async function getAccountingOverview(
 
   // 3b. Direct Monthly Expenses (`monthly_expenses` table — #26: sync with /expenses overview)
   for (const dirRow of directExpenseRows) {
+    if (!autoJournalFromExpenses) break;
     const ym = String(dirRow.year_month || "");
     if (!ym) continue;
     if (parsedPeriod.mode === "year" && !ym.startsWith(parsedPeriod.raw)) continue;

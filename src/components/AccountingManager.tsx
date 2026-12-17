@@ -41,7 +41,9 @@ import {
   type VatReportSubView,
 } from "@/components/AccountingVatTab";
 import { ExpensesManager } from "@/components/ExpensesManager";
+import { ExpenseVoucherDialog } from "@/components/ExpenseVoucherDialog";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { TabSelect } from "@/components/ui/tab-select";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,7 +69,10 @@ import {
   type JournalBookType,
   type JournalVoucher,
 } from "@/lib/accounting-types";
-import type { ExpensesOverviewData } from "@/lib/expense-math";
+import type {
+  ExpenseRecord,
+  ExpensesOverviewData,
+} from "@/lib/expense-math";
 import { formatBaht, formatThaiDate } from "@/lib/format";
 import type { SellerInfo } from "@/lib/seller";
 import { cn } from "@/lib/utils";
@@ -565,6 +570,7 @@ export function AccountingManager({
   initialVat = "pp30_summary",
   initialExp = "ledger",
   seller,
+  initialAutoJournalFromExpenses = true,
 }: {
   initialData: AccountingOverviewData;
   expensesData?: ExpensesOverviewData;
@@ -575,6 +581,7 @@ export function AccountingManager({
   initialVat?: VatReportSubView;
   initialExp?: "ledger" | "wht" | "table";
   seller?: SellerInfo;
+  initialAutoJournalFromExpenses?: boolean;
 }) {
   const safeExpensesData = expensesData ?? EMPTY_EXPENSES_DATA;
   const router = useRouter();
@@ -594,6 +601,36 @@ export function AccountingManager({
     initialExp,
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [autoJournalFromExpenses, setAutoJournalFromExpenses] = useState(
+    initialAutoJournalFromExpenses,
+  );
+  const [savingAutoJournal, setSavingAutoJournal] = useState(false);
+
+  const handleToggleAutoJournal = async (next: boolean) => {
+    setSavingAutoJournal(true);
+    try {
+      const res = await fetch("/api/accounting/auto-journal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoJournalFromExpenses: next }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "ไม่สามารถบันทึกค่าตั้งได้");
+      }
+      setAutoJournalFromExpenses(next);
+      toast.success(
+        next
+          ? "เปิดสร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่ายแล้ว"
+          : "ปิดสร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่ายแล้ว",
+      );
+      refreshData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setSavingAutoJournal(false);
+    }
+  };
 
   // Sorting, status filter, selection & pagination states (FlowAccount parity)
   const [ledgerSortField, setLedgerSortField] = useState<"code" | "balance">("code");
@@ -653,6 +690,8 @@ export function AccountingManager({
       if (detail.report) setReportSubTab(detail.report);
       if (detail.vat) setVatSubView(detail.vat);
       if (detail.exp) setExpSubView(detail.exp);
+      // เปลี่ยนแท็บจากเมนูข้างแล้วกลับขึ้นบนสุด กันหน้าจอกระโดดค้างตำแหน่งเลื่อนเดิม
+      window.scrollTo({ top: 0 });
     }
     window.addEventListener("pcms:accounting-nav", handleAccountingNav);
     return () => {
@@ -671,6 +710,11 @@ export function AccountingManager({
   const [initialJvDraft, setInitialJvDraft] =
     useState<InitialJournalDraft | null>(null);
   const [manageCoaOpen, setManageCoaOpen] = useState(false);
+  const [vatVoucherRecord, setVatVoucherRecord] =
+    useState<ExpenseRecord | null>(null);
+  const [vatEditRecord, setVatEditRecord] = useState<ExpenseRecord | null>(
+    null,
+  );
 
   const handleOpenEditAccount = (acc: GeneralLedgerAccountRow) => {
     setEditingCoaAccount(acc);
@@ -1123,8 +1167,8 @@ export function AccountingManager({
         </Card>
       </div>
 
-      {/* Main Navigation Bar: הבัญชีแยกประเภท vs สมุดรายวัน 5 เล่ม + Action Buttons */}
-      <div className="no-print flex flex-col justify-between gap-1.5 rounded-2xl border border-border bg-card p-2 lg:flex-row lg:items-center">
+      {/* Main Navigation Bar: แถวบน = แท็บหลัก, แถวล่าง = ตัวเลือกงวด + ปุ่มควบคุม (ความสูงคงที่ทุกแท็บ) */}
+      <div className="no-print flex flex-col gap-2 rounded-2xl border border-border bg-card p-2">
         <TabSelect
           ariaLabel="เลือกมุมมองระบบบริหารบัญชี"
           value={activeTab}
@@ -1137,14 +1181,14 @@ export function AccountingManager({
             },
             {
               value: "journals",
-              label: "สมุดรายวัน 5 เล่ม",
+              label: "สมุดรายวัน",
               count: initialData.journalCounts.all,
             },
             { value: "reports", label: "รายงาน & ปิดงบ" },
-            { value: "vat", label: "ภาษี ภ.พ.30" },
+            { value: "vat", label: "ภาษีมูลค่าเพิ่ม" },
             {
               value: "expenses",
-              label: "บิลรายจ่าย",
+              label: "บิลค่าใช้จ่าย",
               count: safeExpensesData.records?.length ?? 0,
             },
           ]}
@@ -1193,7 +1237,7 @@ export function AccountingManager({
             )}
           >
             <BookOpenTextIcon className="size-3.5 shrink-0" />
-            <span>สมุดรายวัน 5 เล่ม</span>
+            <span>สมุดรายวัน</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 font-mono text-[10.5px]",
@@ -1235,7 +1279,7 @@ export function AccountingManager({
             )}
           >
             <ScaleIcon className="size-3.5 shrink-0" />
-            <span>ภาษี ภ.พ.30</span>
+            <span>ภาษีมูลค่าเพิ่ม</span>
           </button>
 
           <button
@@ -1251,7 +1295,7 @@ export function AccountingManager({
             )}
           >
             <ReceiptIcon className="size-3.5 shrink-0" />
-            <span>บิลรายจ่าย</span>
+            <span>บิลค่าใช้จ่าย</span>
             <span
               className={cn(
                 "rounded-full px-1.5 py-0.5 font-mono text-[10.5px]",
@@ -1265,16 +1309,26 @@ export function AccountingManager({
           </button>
         </div>
 
-        <div className="flex w-full shrink-0 flex-wrap items-center gap-1.5 lg:w-auto">
-          {activeTab === "reports" && (
-            <FlowAccountPeriodPopover
-              selectedPeriod={selectedPeriod}
-              availableYears={initialData.availableYears}
-              availableMonths={initialData.availableMonths}
-              isPending={isPending}
-              onSelectPeriod={(val) => handlePeriodChange(val)}
+        <div className="flex w-full flex-wrap items-center gap-1.5 border-t border-border pt-2">
+          <FlowAccountPeriodPopover
+            selectedPeriod={selectedPeriod}
+            availableYears={initialData.availableYears}
+            availableMonths={initialData.availableMonths}
+            isPending={isPending}
+            onSelectPeriod={(val) => handlePeriodChange(val)}
+          />
+          <label
+            className="flex min-h-10 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-border bg-background px-2.5 text-[12px] font-semibold lg:flex-none"
+            title="สร้างสมุดรายวัน UV/PV อัตโนมัติจากบิลค่าใช้จ่าย"
+          >
+            <Switch
+              checked={autoJournalFromExpenses}
+              disabled={savingAutoJournal}
+              onCheckedChange={(checked) => void handleToggleAutoJournal(checked)}
+              aria-label="สร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่าย"
             />
-          )}
+            <span className="whitespace-nowrap">สมุดรายวันอัตโนมัติ</span>
+          </label>
           <Button
             type="button"
             variant="outline"
@@ -1302,9 +1356,7 @@ export function AccountingManager({
             className="min-h-10 flex-1 gap-1.5 bg-sky-600 px-2.5 text-[12px] font-bold text-white hover:bg-sky-700 lg:flex-none"
           >
             <PlusIcon className="size-3.5" />
-            {activeTab === "journals" && journalBookFilter !== "all"
-              ? `สร้าง${JOURNAL_BOOK_META[journalBookFilter].label}`
-              : "สร้างสมุดรายวันทั่วไป"}
+            สร้างสมุดรายวัน
           </Button>
         </div>
       </div>
@@ -1373,14 +1425,6 @@ export function AccountingManager({
                 </SelectContent>
               </Select>
             )}
-
-            <FlowAccountPeriodPopover
-              selectedPeriod={selectedPeriod}
-              availableYears={initialData.availableYears}
-              availableMonths={initialData.availableMonths}
-              isPending={isPending}
-              onSelectPeriod={(val) => handlePeriodChange(val)}
-            />
 
             <Button
               type="button"
@@ -1519,6 +1563,8 @@ export function AccountingManager({
           }
           initialExpSubView={expSubView}
           seller={seller}
+          editRecordRequest={vatEditRecord}
+          onEditRecordRequestHandled={() => setVatEditRecord(null)}
         />
       ) : activeTab === "vat" ? (
         <AccountingVatTab
@@ -1531,6 +1577,7 @@ export function AccountingManager({
             setActiveTab("expenses");
             setExpSubView("ledger");
           }}
+          onViewRecord={(rec) => setVatVoucherRecord(rec)}
           onOpenVatClosingJv={({ yearMonth, outputVat, inputVat }) => {
             const outAmt = Math.round((outputVat || 0) * 100) / 100;
             const inAmt = Math.round((inputVat || 0) * 100) / 100;
@@ -2642,6 +2689,23 @@ export function AccountingManager({
         />
       )}
 
+      {vatVoucherRecord && (
+        <ExpenseVoucherDialog
+          open={Boolean(vatVoucherRecord)}
+          onOpenChange={(open) => {
+            if (!open) setVatVoucherRecord(null);
+          }}
+          record={vatVoucherRecord}
+          seller={seller}
+          onEditRecord={(rec) => {
+            setVatVoucherRecord(null);
+            setActiveTab("expenses");
+            setExpSubView("ledger");
+            setVatEditRecord(rec);
+          }}
+        />
+      )}
+
       {selectedVoucher && (
         <JournalVoucherDetailDialog
           open={Boolean(selectedVoucher)}
@@ -2653,6 +2717,31 @@ export function AccountingManager({
           onEdit={handleEditVoucher}
           onDuplicate={handleDuplicateVoucher}
           onStatusChange={handleUpdateJournalStatus}
+          onOpenExpenseBill={(voucher) => {
+            const m = /^(?:uv|pv)-(\d+)$/.exec(voucher.id);
+            const rec = m
+              ? safeExpensesData.records.find((r) => r.id === Number(m[1]))
+              : undefined;
+            if (!rec) {
+              toast.error("ไม่พบบิลค่าใช้จ่ายต้นทางของใบสำคัญนี้");
+              return;
+            }
+            setSelectedVoucher(null);
+            setActiveTab("expenses");
+            setExpSubView("ledger");
+            setVatEditRecord(rec);
+          }}
+          onOpenAccount={(code) => {
+            const acc = initialData.accounts.find(
+              (a) => a.accountCode === code,
+            );
+            if (!acc) {
+              toast.error(`ไม่พบผังบัญชีรหัส ${code}`);
+              return;
+            }
+            setSelectedVoucher(null);
+            handleOpenEditAccount(acc);
+          }}
         />
       )}
 

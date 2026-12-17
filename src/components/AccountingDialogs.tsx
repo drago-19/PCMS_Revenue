@@ -539,6 +539,8 @@ export function JournalVoucherDetailDialog({
   onEdit,
   onDuplicate,
   onStatusChange,
+  onOpenExpenseBill,
+  onOpenAccount,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -547,6 +549,10 @@ export function JournalVoucherDetailDialog({
   onEdit?: (voucher: JournalVoucher) => void;
   onDuplicate?: (voucher: JournalVoucher) => void;
   onStatusChange?: (dbId: number, status: "approved" | "pending" | "void") => void;
+  /** เปิดฟอร์มแก้ไขบิลค่าใช้จ่ายต้นทาง (สำหรับใบสำคัญที่สร้างจากบิลรายจ่าย) */
+  onOpenExpenseBill?: (voucher: JournalVoucher) => void;
+  /** เปิดดู/แก้ไขผังบัญชีของรหัสบัญชีที่คลิกในใบสำคัญ */
+  onOpenAccount?: (accountCode: string) => void;
 }) {
   if (!voucher) return null;
 
@@ -707,11 +713,33 @@ export function JournalVoucherDetailDialog({
                 {voucher.lines.map((line, idx) => (
                   <tr key={`${line.accountCode}-${idx}`}>
                     <td className="px-3 py-2.5 font-mono font-bold text-slate-900">
-                      {line.accountCode}
+                      {onOpenAccount ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenAccount(line.accountCode)}
+                          title="เปิดดู/แก้ไขผังบัญชี"
+                          className="text-left underline decoration-dotted underline-offset-2 hover:text-sky-700"
+                        >
+                          {line.accountCode}
+                        </button>
+                      ) : (
+                        line.accountCode
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="font-semibold text-slate-900">
-                        {line.accountName}
+                        {onOpenAccount ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenAccount(line.accountCode)}
+                            title="เปิดดู/แก้ไขผังบัญชี"
+                            className="text-left underline decoration-dotted underline-offset-2 hover:text-sky-700"
+                          >
+                            {line.accountName}
+                          </button>
+                        ) : (
+                          line.accountName
+                        )}
                       </div>
                       {line.memo && (
                         <div className="text-[11.5px] text-slate-500">
@@ -805,6 +833,21 @@ export function JournalVoucherDetailDialog({
                 แก้ไขเอกสาร
               </Button>
             )}
+            {onOpenExpenseBill &&
+              (voucher.sourceType === "expense_purchase" ||
+                voucher.sourceType === "expense_payment") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onOpenExpenseBill(voucher);
+                  }}
+                >
+                  แก้ไขบิลค่าใช้จ่าย
+                </Button>
+              )}
             {onDuplicate && (
               <Button
                 type="button"

@@ -7,6 +7,7 @@ import type { VatReportSubView } from "@/components/AccountingVatTab";
 import { PageHeader } from "@/components/PageHeader";
 import type { JournalBookType } from "@/lib/accounting-types";
 import { getAccountingOverview } from "@/lib/accounting";
+import { getAccountingAutoJournalSettings } from "@/lib/accounting-settings";
 import { getExpensesOverview } from "@/lib/expenses";
 import { getDocumentSettings } from "@/lib/settings";
 
@@ -92,10 +93,11 @@ export default async function AccountingPage({
   const initialExp = parseInitialExp(params.exp);
   const expenseYear = /^\d{4}$/.test(selectedPeriod) ? selectedPeriod : "all";
 
-  const [data, expensesData, settings] = await Promise.all([
+  const [data, expensesData, settings, autoJournalSettings] = await Promise.all([
     getAccountingOverview(selectedPeriod),
     getExpensesOverview(expenseYear),
     getDocumentSettings(),
+    getAccountingAutoJournalSettings(),
   ]);
 
   return (
@@ -116,6 +118,9 @@ export default async function AccountingPage({
         initialVat={initialVat}
         initialExp={initialExp}
         seller={settings}
+        initialAutoJournalFromExpenses={
+          autoJournalSettings.autoJournalFromExpenses
+        }
       />
     </div>
   );

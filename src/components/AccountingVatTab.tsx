@@ -98,6 +98,7 @@ export function AccountingVatTab({
   onSubViewChange,
   onOpenVatClosingJv,
   onGoToCreateExpense,
+  onViewRecord,
 }: {
   accountingData: AccountingOverviewData;
   expensesData: ExpensesOverviewData;
@@ -110,6 +111,7 @@ export function AccountingVatTab({
     inputVat: number;
   }) => void;
   onGoToCreateExpense?: () => void;
+  onViewRecord?: (rec: ExpenseRecord) => void;
 }) {
   const [internalSubView, setInternalSubView] = useState<VatReportSubView>(
     controlledSubView || "pp30_summary",
@@ -960,6 +962,11 @@ export function AccountingVatTab({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3 text-[12.5px]">
             <div className="font-bold text-foreground">
               รายงานภาษีซื้อ 7% (ผังบัญชี 17111) จากบิลค่าใช้จ่ายบริษัท
+              {onViewRecord && (
+                <span className="ml-2 font-normal text-muted-foreground">
+                  (คลิกที่แถวเพื่อดูบิล)
+                </span>
+              )}
             </div>
             <div className="font-mono text-[12px] font-semibold text-sky-900">
               รวมภาษีซื้อที่แสดง: ฿
@@ -1008,7 +1015,14 @@ export function AccountingVatTab({
                     );
                     const vat = round2(rec.vatAmount);
                     return (
-                      <tr key={rec.id} className="hover:bg-sky-50/40">
+                      <tr
+                        key={rec.id}
+                        onClick={() => onViewRecord?.(rec)}
+                        className={cn(
+                          "hover:bg-sky-50/40",
+                          onViewRecord && "cursor-pointer",
+                        )}
+                      >
                         <td className="whitespace-nowrap px-4 py-3 font-mono">
                           {formatThaiDate(rec.entryDate)}
                         </td>
@@ -1060,6 +1074,7 @@ export function AccountingVatTab({
               </span>
               <span className="ml-2 text-muted-foreground">
                 (ใช้สิทธิ์ขอคืนภาษีซื้อได้ภายใน 6 เดือนนับจากเดือนที่ออกใบกำกับภาษี)
+                {onViewRecord && " · คลิกที่แถวเพื่อดูบิล"}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1152,7 +1167,14 @@ export function AccountingVatTab({
                     );
                     const expYm = `${expDate.getFullYear()}-${String(expDate.getMonth() + 1).padStart(2, "0")}`;
                     return (
-                      <tr key={rec.id} className="hover:bg-sky-50/40">
+                      <tr
+                        key={rec.id}
+                        onClick={() => onViewRecord?.(rec)}
+                        className={cn(
+                          "hover:bg-sky-50/40",
+                          onViewRecord && "cursor-pointer",
+                        )}
+                      >
                         <td className="whitespace-nowrap px-4 py-3 font-mono">
                           {formatThaiDate(rec.entryDate)}
                         </td>

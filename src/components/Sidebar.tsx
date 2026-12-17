@@ -10,7 +10,6 @@ import {
 import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  BarChart3Icon,
   BookOpenTextIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -172,27 +171,6 @@ function NavItemIcon({
   );
 }
 
-function SubNavDot({ isActive }: { isActive: boolean }) {
-  const { pending } = useLinkStatus();
-  if (pending) {
-    return (
-      <Loader2Icon
-        aria-hidden="true"
-        data-nav-pending="true"
-        className="size-3 shrink-0 text-[#fe2c55] motion-safe:animate-spin"
-      />
-    );
-  }
-  return (
-    <span
-      className={cn(
-        "size-1.5 shrink-0 rounded-full transition-colors",
-        isActive ? "bg-[#fe2c55]" : "bg-[#64748b]",
-      )}
-    />
-  );
-}
-
 function AccountingSidebarSubMenu({
   pathname,
   onNavigate,
@@ -246,22 +224,6 @@ function AccountingSidebarSubMenu({
   }, [urlTab, urlBook, urlReport, urlVat, urlExp]);
 
   const currentTab = optimisticNav?.tab ?? urlTab;
-  const currentBook = optimisticNav?.book ?? urlBook;
-  const currentReport = optimisticNav?.report ?? urlReport;
-  const currentVat = optimisticNav?.vat ?? urlVat;
-  const currentExp = optimisticNav?.exp ?? urlExp;
-
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    journals: true,
-    closing: true,
-    reports: true,
-    vat: true,
-    expenses: true,
-  });
-
-  const toggleGroup = (key: string) => {
-    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
 
   const buildAccountingHref = (params: Record<string, string>) => {
     const usp = new URLSearchParams();
@@ -288,10 +250,10 @@ function AccountingSidebarSubMenu({
   ) => {
     setOptimisticNav({
       tab: detail.tab,
-      book: detail.book ?? currentBook,
-      report: detail.report ?? currentReport,
-      vat: detail.vat ?? currentVat,
-      exp: detail.exp ?? currentExp,
+      book: detail.book ?? urlBook,
+      report: detail.report ?? urlReport,
+      vat: detail.vat ?? urlVat,
+      exp: detail.exp ?? urlExp,
     });
 
     // หากอยู่ในหน้า /accounting อยู่แล้ว ให้สลับแท็บทันทีฝั่ง Client (< 5ms) โดยไม่ต้องยิง Server ใหม่
@@ -315,323 +277,92 @@ function AccountingSidebarSubMenu({
     onNavigate?.();
   };
 
-  const subLinkClass = (isActive: boolean) =>
-    cn(
-      "!flex min-h-[32px] items-center gap-2 rounded-lg !px-2.5 !py-1.5 !text-[12.5px] transition-colors",
-      isActive
-        ? "!bg-[#fe2c55]/20 !font-bold !text-white !shadow-none"
-        : "!font-medium !text-[#cbd5e1] hover:!bg-white/[0.06] hover:!text-white",
-    );
+  const menuItems = [
+    {
+      tab: "ledger",
+      label: "บัญชีแยกประเภท",
+      sub: "ดูยอดเงินแต่ละบัญชี",
+      icon: FolderKanbanIcon,
+    },
+    {
+      tab: "journals",
+      label: "สมุดรายวัน",
+      sub: "รายการบันทึกบัญชี",
+      icon: BookOpenTextIcon,
+    },
+    {
+      tab: "reports",
+      label: "รายงาน & ปิดงบ",
+      sub: "งบการเงิน & ปิดงบ",
+      icon: FileBarChart2Icon,
+    },
+    {
+      tab: "vat",
+      label: "ภาษีมูลค่าเพิ่ม",
+      sub: "ภาษีซื้อ-ขาย ภ.พ.30",
+      icon: FileTextIcon,
+    },
+    {
+      tab: "expenses",
+      exp: "ledger",
+      label: "บิลค่าใช้จ่าย",
+      sub: "บันทึก/ดูบิลจ่ายเงิน",
+      icon: ReceiptIcon,
+    },
+  ];
 
   return (
     <div
       className="mt-1 ml-2 flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-2"
       aria-label="เมนูย่อยบริหารบัญชี"
     >
-      {/* 1. สมุดรายวัน */}
-      <div>
-        <button
-          type="button"
-          onClick={() => toggleGroup("journals")}
-          aria-expanded={openGroups.journals}
-          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-bold text-white transition-colors hover:bg-white/[0.06]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <BookOpenTextIcon className="size-3.5 text-[#38bdf8]" />
-            <span>สมุดรายวัน</span>
-          </span>
-          {openGroups.journals ? (
-            <ChevronDownIcon className="size-3.5 text-[#94a3b8]" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-[#94a3b8]" />
-          )}
-        </button>
-
-        {openGroups.journals && (
-          <div className="mt-0.5 ml-3 flex flex-col gap-0.5 border-l border-white/10 pl-2">
-            {[
-              { book: "JV", label: "สมุดรายวันทั่วไป" },
-              { book: "UV", label: "สมุดรายวันซื้อ" },
-              { book: "SV", label: "สมุดรายวันขาย" },
-              { book: "PV", label: "สมุดรายวันจ่าย" },
-              { book: "RV", label: "สมุดรายวันรับ" },
-            ].map((item) => {
-              const isActive =
-                currentTab === "journals" && currentBook === item.book;
-              const href = buildAccountingHref({
-                tab: "journals",
-                book: item.book,
-              });
-              return (
-                <Link
-                  key={item.book}
-                  href={href}
-                  prefetch={false}
-                  scroll={false}
-                  onClick={(e) =>
-                    handleSubLinkClick(
-                      e,
-                      { tab: "journals", book: item.book },
-                      href,
-                    )
-                  }
-                  className={subLinkClass(isActive)}
-                >
-                  <SubNavDot isActive={isActive} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 2. บัญชีแยกประเภท */}
-      <Link
-        href={buildAccountingHref({ tab: "ledger" })}
-        prefetch={false}
-        scroll={false}
-        onClick={(e) =>
-          handleSubLinkClick(
-            e,
-            { tab: "ledger" },
-            buildAccountingHref({ tab: "ledger" }),
-          )
-        }
-        className={cn(
-          "!flex min-h-[34px] items-center gap-2 rounded-lg !px-2 !py-1.5 !text-[12.5px] transition-colors",
-          currentTab === "ledger"
-            ? "!bg-[#fe2c55]/20 !font-bold !text-white !shadow-none"
-            : "!font-bold !text-white hover:!bg-white/[0.06]",
-        )}
-      >
-        <FolderKanbanIcon className="size-3.5 shrink-0 text-[#38bdf8]" />
-        <span>บัญชีแยกประเภท</span>
-      </Link>
-
-      {/* 3. ปิดงบบัญชี */}
-      <div>
-        <button
-          type="button"
-          onClick={() => toggleGroup("closing")}
-          aria-expanded={openGroups.closing}
-          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-bold text-white transition-colors hover:bg-white/[0.06]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <BarChart3Icon className="size-3.5 text-[#38bdf8]" />
-            <span>ปิดงบบัญชี</span>
-          </span>
-          {openGroups.closing ? (
-            <ChevronDownIcon className="size-3.5 text-[#94a3b8]" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-[#94a3b8]" />
-          )}
-        </button>
-
-        {openGroups.closing && (
-          <div className="mt-0.5 ml-3 flex flex-col gap-0.5 border-l border-white/10 pl-2">
-            <Link
-              href={buildAccountingHref({
-                tab: "reports",
-                report: "closing",
-              })}
-              prefetch={false}
-              scroll={false}
-              onClick={(e) =>
-                handleSubLinkClick(
-                  e,
-                  { tab: "reports", report: "closing" },
-                  buildAccountingHref({
-                    tab: "reports",
-                    report: "closing",
-                  }),
-                )
-              }
-              className={subLinkClass(
-                currentTab === "reports" && currentReport === "closing",
+      {menuItems.map((item) => {
+        const isActive = currentTab === item.tab;
+        const href = buildAccountingHref({
+          tab: item.tab,
+          ...(item.exp ? { exp: item.exp } : {}),
+        });
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.tab}
+            href={href}
+            prefetch={false}
+            scroll={false}
+            onClick={(e) =>
+              handleSubLinkClick(
+                e,
+                { tab: item.tab, ...(item.exp ? { exp: item.exp } : {}) },
+                href,
+              )
+            }
+            className={cn(
+              "flex min-h-[44px] items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors",
+              isActive
+                ? "bg-[#fe2c55]/20 text-white"
+                : "text-[#cbd5e1] hover:bg-white/[0.06] hover:text-white",
+            )}
+          >
+            <Icon
+              className={cn(
+                "size-4 shrink-0",
+                isActive ? "text-[#fe2c55]" : "text-[#38bdf8]",
               )}
-            >
-              <SubNavDot
-                isActive={
-                  currentTab === "reports" && currentReport === "closing"
-                }
-              />
-              <span>รายได้และค่าใช้จ่าย</span>
-            </Link>
-          </div>
-        )}
-      </div>
-
-      {/* 4. รายงานด้านบัญชี */}
-      <div>
-        <button
-          type="button"
-          onClick={() => toggleGroup("reports")}
-          aria-expanded={openGroups.reports}
-          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-bold text-white transition-colors hover:bg-white/[0.06]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <FileBarChart2Icon className="size-3.5 text-[#38bdf8]" />
-            <span>รายงานด้านบัญชี</span>
-          </span>
-          {openGroups.reports ? (
-            <ChevronDownIcon className="size-3.5 text-[#94a3b8]" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-[#94a3b8]" />
-          )}
-        </button>
-
-        {openGroups.reports && (
-          <div className="mt-0.5 ml-3 flex flex-col gap-0.5 border-l border-white/10 pl-2">
-            {[
-              { report: "trial_balance", label: "งบทดลอง" },
-              { report: "income_statement", label: "งบกำไรขาดทุน" },
-              { report: "balance_sheet", label: "งบฐานะการเงิน" },
-              { report: "movements", label: "รายการเคลื่อนไหว" },
-            ].map((item) => {
-              const isActive =
-                currentTab === "reports" && currentReport === item.report;
-              const href = buildAccountingHref({
-                tab: "reports",
-                report: item.report,
-              });
-              return (
-                <Link
-                  key={item.report}
-                  href={href}
-                  prefetch={false}
-                  scroll={false}
-                  onClick={(e) =>
-                    handleSubLinkClick(
-                      e,
-                      { tab: "reports", report: item.report },
-                      href,
-                    )
-                  }
-                  className={subLinkClass(isActive)}
-                >
-                  <SubNavDot isActive={isActive} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 5. บริหารภาษีมูลค่าเพิ่ม */}
-      <div>
-        <button
-          type="button"
-          onClick={() => toggleGroup("vat")}
-          aria-expanded={openGroups.vat}
-          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-bold text-white transition-colors hover:bg-white/[0.06]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <FileTextIcon className="size-3.5 text-[#38bdf8]" />
-            <span>บริหารภาษีมูลค่าเพิ่ม</span>
-          </span>
-          {openGroups.vat ? (
-            <ChevronDownIcon className="size-3.5 text-[#94a3b8]" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-[#94a3b8]" />
-          )}
-        </button>
-
-        {openGroups.vat && (
-          <div className="mt-0.5 ml-3 flex flex-col gap-0.5 border-l border-white/10 pl-2">
-            {[
-              { vat: "input_docs", label: "จัดการเอกสารภาษีซื้อ" },
-              { vat: "pp30_summary", label: "เตรียมแบบภาษีรายเดือน" },
-              { vat: "pp36_report", label: "รายงานภาษีซื้อ ภ.พ.36" },
-              { vat: "input_vat", label: "รายงานภาษีซื้อ ภ.พ.30" },
-              { vat: "output_vat", label: "รายงานภาษีขาย ภ.พ.30" },
-            ].map((item) => {
-              const isActive =
-                currentTab === "vat" && currentVat === item.vat;
-              const href = buildAccountingHref({
-                tab: "vat",
-                vat: item.vat,
-              });
-              return (
-                <Link
-                  key={item.vat}
-                  href={href}
-                  prefetch={false}
-                  scroll={false}
-                  onClick={(e) =>
-                    handleSubLinkClick(
-                      e,
-                      { tab: "vat", vat: item.vat },
-                      href,
-                    )
-                  }
-                  className={subLinkClass(isActive)}
-                >
-                  <SubNavDot isActive={isActive} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* 6. บิลรายจ่าย & หัก ณ ที่จ่าย */}
-      <div className="border-t border-white/10 pt-1">
-        <button
-          type="button"
-          onClick={() => toggleGroup("expenses")}
-          aria-expanded={openGroups.expenses}
-          className="flex min-h-[34px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12.5px] font-bold text-white transition-colors hover:bg-white/[0.06]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <ReceiptIcon className="size-3.5 text-[#38bdf8]" />
-            <span>บิลรายจ่าย & หัก ณ ที่จ่าย</span>
-          </span>
-          {openGroups.expenses ? (
-            <ChevronDownIcon className="size-3.5 text-[#94a3b8]" />
-          ) : (
-            <ChevronRightIcon className="size-3.5 text-[#94a3b8]" />
-          )}
-        </button>
-
-        {openGroups.expenses && (
-          <div className="mt-0.5 ml-3 flex flex-col gap-0.5 border-l border-white/10 pl-2">
-            {[
-              { exp: "ledger", label: "รายการบิลค่าใช้จ่าย" },
-              { exp: "wht", label: "ยื่นหัก ณ ที่จ่ายออนไลน์" },
-              { exp: "table", label: "สรุปกำไรสุทธิรายเดือน" },
-            ].map((item) => {
-              const isActive =
-                currentTab === "expenses" && currentExp === item.exp;
-              const href = buildAccountingHref({
-                tab: "expenses",
-                exp: item.exp,
-              });
-              return (
-                <Link
-                  key={item.exp}
-                  href={href}
-                  prefetch={false}
-                  scroll={false}
-                  onClick={(e) =>
-                    handleSubLinkClick(
-                      e,
-                      { tab: "expenses", exp: item.exp },
-                      href,
-                    )
-                  }
-                  className={subLinkClass(isActive)}
-                >
-                  <SubNavDot isActive={isActive} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
+            />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="text-[12.5px] font-bold">{item.label}</span>
+              <span
+                className={cn(
+                  "truncate text-[10.5px] font-normal",
+                  isActive ? "text-white/75" : "text-[#94a3b8]",
+                )}
+              >
+                {item.sub}
+              </span>
+            </span>
+          </Link>
+        );
+      })}
     </div>
   );
 }

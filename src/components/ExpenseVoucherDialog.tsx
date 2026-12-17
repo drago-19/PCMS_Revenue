@@ -7,6 +7,7 @@ import {
   FileTextIcon,
   ImageIcon,
   Loader2Icon,
+  PencilIcon,
   PrinterIcon,
   XIcon,
 } from "lucide-react";
@@ -230,6 +231,8 @@ interface ExpenseVoucherDialogProps {
   /** เลือก/ล้างวันที่ใช้ (เดือนที่บันทึกเข้า) ของบิลนี้ */
   onChangeUseDate?: (id: number, useDate: string) => Promise<boolean>;
   savingUseDate?: boolean;
+  /** เปิดฟอร์มแก้ไขบิลค่าใช้จ่าย */
+  onEditRecord?: (rec: ExpenseRecord) => void;
 }
 
 export function ExpenseVoucherDialog({
@@ -239,6 +242,7 @@ export function ExpenseVoucherDialog({
   seller,
   onChangeUseDate,
   savingUseDate = false,
+  onEditRecord,
 }: ExpenseVoucherDialogProps) {
   const [useDatePopOpen, setUseDatePopOpen] = React.useState(false);
 
@@ -315,6 +319,21 @@ export function ExpenseVoucherDialog({
                     )}
                   </PopoverContent>
                 </Popover>
+              )}
+              {onEditRecord && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onEditRecord(record);
+                  }}
+                >
+                  <PencilIcon className="size-3.5" />
+                  แก้ไขบิล
+                </Button>
               )}
               <Button
                 type="button"

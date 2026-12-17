@@ -147,6 +147,9 @@ interface ExpensesManagerProps {
     address?: string;
     phone?: string;
   };
+  /** บิลที่ต้องการเปิดฟอร์มแก้ไขทันที (ส่งมาจากหน้าอื่น เช่น รายงานภาษีซื้อ) */
+  editRecordRequest?: ExpenseRecord | null;
+  onEditRecordRequestHandled?: () => void;
 }
 
 export function ExpensesManager({
@@ -154,6 +157,8 @@ export function ExpensesManager({
   initialYear,
   initialExpSubView = "ledger",
   seller,
+  editRecordRequest,
+  onEditRecordRequestHandled,
 }: ExpensesManagerProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -338,6 +343,12 @@ export function ExpensesManager({
     });
     setAddRecordOpen(true);
   };
+
+  React.useEffect(() => {
+    if (!editRecordRequest) return;
+    openEditRecordModal(editRecordRequest);
+    onEditRecordRequestHandled?.();
+  }, [editRecordRequest]);
 
   const openDuplicateRecordModal = (rec: ExpenseRecord) => {
     const recordItems =
