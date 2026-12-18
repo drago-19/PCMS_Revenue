@@ -152,6 +152,8 @@ interface ExpensesManagerProps {
   onEditRecordRequestHandled?: () => void;
   /** เปิดดูการลงบัญชี (ใบสำคัญสมุดรายวัน UV/PV) ของบิล */
   onViewBillAccounting?: (rec: ExpenseRecord) => void;
+  /** ปุ่มเลือกช่วงเวลาของหน้าบัญชี (แสดงในแถบเครื่องมือ) */
+  periodControl?: React.ReactNode;
 }
 
 export function ExpensesManager({
@@ -162,6 +164,7 @@ export function ExpensesManager({
   editRecordRequest,
   onEditRecordRequestHandled,
   onViewBillAccounting,
+  periodControl,
 }: ExpensesManagerProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -883,14 +886,14 @@ export function ExpensesManager({
 
       {/* แท็บย่อยของบิลค่าใช้จ่าย (ชั้นที่ 2) + ปุ่มจัดการ */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full gap-3">
-        <div className="flex w-full flex-col gap-2.5 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex w-full flex-col gap-2.5">
           <SectionTabs
             ariaLabel="เลือกแท็บบิลค่าใช้จ่าย"
             value={activeTab}
             onValueChange={(v) => setActiveTab(v as typeof activeTab)}
             gridClassName="grid-cols-2 lg:grid-cols-4"
             accent="rose"
-            className="w-full lg:flex-1"
+            className="w-full"
             options={[
               {
                 value: "ledger",
@@ -917,7 +920,8 @@ export function ExpensesManager({
             ]}
           />
 
-          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {periodControl}
             <Button
               type="button"
               variant="outline"

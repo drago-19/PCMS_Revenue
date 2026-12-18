@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownRightIcon,
   ArrowUpRightIcon,
@@ -105,6 +105,7 @@ export function AccountingVatTab({
   accountingData,
   expensesData,
   periodLabel,
+  periodControl,
   subView: controlledSubView,
   onSubViewChange,
   onOpenVatClosingJv,
@@ -115,6 +116,7 @@ export function AccountingVatTab({
   accountingData: AccountingOverviewData;
   expensesData: ExpensesOverviewData;
   periodLabel: string;
+  periodControl?: ReactNode;
   subView?: VatReportSubView;
   onSubViewChange?: (next: VatReportSubView) => void;
   onOpenVatClosingJv: (monthRow: {
@@ -571,11 +573,13 @@ export function AccountingVatTab({
 
       {/* แถบเครื่องมือของรายงานภาษี: เลือกเดือนภาษี + พิมพ์/ดาวน์โหลด/ปิดภาษี */}
       <div className="no-print flex flex-col gap-2 rounded-2xl border border-border bg-card p-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
-          <span className="text-[11.5px] font-bold text-muted-foreground">
-            เดือนที่ใช้ภาษี
-          </span>
-          <Select
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
+          {periodControl}
+          <div className="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
+            <span className="text-[11.5px] font-bold whitespace-nowrap text-muted-foreground">
+              เดือนที่ใช้ภาษี
+            </span>
+            <Select
             value={selectedMonthFilter}
             onValueChange={(val) => setSelectedMonthFilter(val)}
           >
@@ -595,7 +599,8 @@ export function AccountingVatTab({
                 </SelectItem>
               ))}
             </SelectContent>
-          </Select>
+            </Select>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">

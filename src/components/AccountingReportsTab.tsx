@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIcon,
   CheckCircle2Icon,
@@ -63,6 +63,7 @@ function escapeCsvCell(val: string | number): string {
 export function AccountingReportsTab({
   data,
   periodLabel,
+  periodControl,
   subTab: controlledSubTab,
   onSubTabChange,
   onSelectAccount,
@@ -71,6 +72,7 @@ export function AccountingReportsTab({
 }: {
   data: AccountingOverviewData;
   periodLabel: string;
+  periodControl?: ReactNode;
   subTab?: ReportSubTab;
   onSubTabChange?: (next: ReportSubTab) => void;
   onSelectAccount: (acc: GeneralLedgerAccountRow) => void;
@@ -525,6 +527,7 @@ export function AccountingReportsTab({
       {/* แถบเครื่องมือรายงาน */}
       <div className="no-print flex flex-col gap-2 rounded-2xl border border-border bg-card p-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
+          {periodControl}
           <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-background px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-muted/40">
             <input
               type="checkbox"

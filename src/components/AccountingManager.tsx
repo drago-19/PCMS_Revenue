@@ -1033,6 +1033,16 @@ export function AccountingManager({
     toast.info(`คัดลอกรายการจาก ${voucher.documentNo} มาสร้างใบใหม่แล้ว`);
   };
 
+  const periodControl = (
+    <FlowAccountPeriodPopover
+      selectedPeriod={selectedPeriod}
+      availableYears={initialData.availableYears}
+      availableMonths={initialData.availableMonths}
+      isPending={isPending}
+      onSelectPeriod={(val) => handlePeriodChange(val)}
+    />
+  );
+
   const periodDisplayLabel = formatAccountingPeriodLabel(selectedPeriod);
 
   return (
@@ -1045,44 +1055,6 @@ export function AccountingManager({
     >
       {/* แท็บหลัก (ชั้นนำทางแรก) + แถบงวดเดือนและปุ่มจัดการของแท็บนั้น */}
       <div className="no-print flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {activeTab === "ledger" && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setEditingCoaAccount(null);
-                setManageCoaOpen(true);
-              }}
-              className="min-h-10 gap-1.5 px-3 text-[12px] font-semibold"
-            >
-              <Settings2Icon className="size-3.5 text-sky-700" />
-              บริหารผังบัญชี
-            </Button>
-          )}
-          {activeTab === "journals" && (
-            <Button
-              type="button"
-              onClick={() => {
-                const activeBookPrefix =
-                  journalBookFilter !== "all" ? journalBookFilter : "JV";
-                setInitialJvDraft({ documentPrefix: activeBookPrefix });
-                setCreateJvOpen(true);
-              }}
-              className="min-h-10 gap-1.5 bg-sky-600 px-3 text-[12px] font-bold text-white hover:bg-sky-700"
-            >
-              <PlusIcon className="size-3.5" />
-              สร้างสมุดรายวัน
-            </Button>
-          )}
-          <FlowAccountPeriodPopover
-            selectedPeriod={selectedPeriod}
-            availableYears={initialData.availableYears}
-            availableMonths={initialData.availableMonths}
-            isPending={isPending}
-            onSelectPeriod={(val) => handlePeriodChange(val)}
-          />
-        </div>
         <PrimaryTabGrid
           ariaLabel="เลือกมุมมองระบบบริหารบัญชี"
           value={activeTab}
@@ -1268,8 +1240,38 @@ export function AccountingManager({
             )}
           </div>
 
-          {/* Date / Fiscal Year Filter + Status Filter + Download Excel */}
+          {/* ตัวเลือกช่วงเวลา + ปุ่มจัดการของแท็บ + ตัวกรองสถานะ + ดาวน์โหลด */}
           <div className="flex flex-wrap items-center gap-2">
+            {periodControl}
+            {activeTab === "ledger" && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setEditingCoaAccount(null);
+                  setManageCoaOpen(true);
+                }}
+                className="min-h-10 gap-1.5 px-3 text-[12.5px] font-semibold"
+              >
+                <Settings2Icon className="size-3.5 text-sky-700" />
+                บริหารผังบัญชี
+              </Button>
+            )}
+            {activeTab === "journals" && (
+              <Button
+                type="button"
+                onClick={() => {
+                  const activeBookPrefix =
+                    journalBookFilter !== "all" ? journalBookFilter : "JV";
+                  setInitialJvDraft({ documentPrefix: activeBookPrefix });
+                  setCreateJvOpen(true);
+                }}
+                className="min-h-10 gap-1.5 bg-sky-600 px-3 text-[12.5px] font-bold text-white hover:bg-sky-700"
+              >
+                <PlusIcon className="size-3.5" />
+                สมุดรายวันใหม่
+              </Button>
+            )}
             {activeTab === "journals" && (
               <Select
                 value={journalStatusFilter}
@@ -1378,12 +1380,14 @@ export function AccountingManager({
           editRecordRequest={vatEditRecord}
           onEditRecordRequestHandled={() => setVatEditRecord(null)}
           onViewBillAccounting={handleViewBillAccounting}
+          periodControl={periodControl}
         />
       ) : activeTab === "vat" ? (
         <AccountingVatTab
           accountingData={initialData}
           expensesData={safeExpensesData}
           periodLabel={periodDisplayLabel}
+          periodControl={periodControl}
           subView={vatSubView}
           onSubViewChange={setVatSubView}
           onGoToCreateExpense={() => {
@@ -1465,6 +1469,7 @@ export function AccountingManager({
         <AccountingReportsTab
           data={initialData}
           periodLabel={periodDisplayLabel}
+          periodControl={periodControl}
           subTab={reportSubTab}
           onSubTabChange={setReportSubTab}
           onSelectAccount={(acc) => setSelectedAccount(acc)}
