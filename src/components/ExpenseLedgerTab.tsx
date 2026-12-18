@@ -59,7 +59,7 @@ import type {
   ExpensePaymentStatus,
   ExpenseRecord,
 } from "@/lib/expenses";
-import { formatTHB } from "@/lib/format";
+import { formatTHB, formatThaiMonthYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function formatThaiDateDMY(isoDate: string): string {
@@ -302,7 +302,7 @@ export function ExpenseLedgerTab({
       ...targetRows.map((r) =>
         [
           formatThaiDateDMY(r.entryDate),
-          r.useDate ? formatThaiDateDMY(r.useDate) : "",
+          r.useDate ? formatThaiMonthYear(r.useDate) : "",
           r.documentNo,
           r.vendorName || r.title,
           r.vendorTaxId ? `'${r.vendorTaxId}` : "",
@@ -799,11 +799,11 @@ export function ExpenseLedgerTab({
                         <span>{formatThaiDateDMY(rec.entryDate)}</span>
                         {rec.useDate ? (
                           <span className="text-[10px] font-medium text-emerald-700">
-                            ใช้ {formatThaiDateDMY(rec.useDate)}
+                            ใช้ {formatThaiMonthYear(rec.useDate)}
                           </span>
                         ) : (
                           <span className="text-[10px] font-medium text-amber-600">
-                            ยังไม่กำหนดวันที่ใช้
+                            ยังไม่กำหนดเดือนที่ใช้
                           </span>
                         )}
                       </div>

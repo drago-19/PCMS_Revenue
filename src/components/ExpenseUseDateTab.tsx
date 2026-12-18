@@ -1,16 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
-import { CalendarIcon, Loader2Icon, PlusIcon } from "lucide-react";
+import React from "react";
+import { PlusIcon } from "lucide-react";
+import { ExpenseUseMonthSelect } from "@/components/ExpenseUseMonthSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import { Card } from "@/components/ui/card";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import type { ExpenseRecord } from "@/lib/expenses";
 import { formatTHB } from "@/lib/format";
 
@@ -33,8 +28,6 @@ export function ExpenseUseDateTab({
   onAssignUseDate,
   onCreateNew,
 }: ExpenseUseDateTabProps) {
-  const [openId, setOpenId] = useState<number | null>(null);
-
   return (
     <div className="flex flex-col gap-3">
       <Card className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
@@ -43,8 +36,8 @@ export function ExpenseUseDateTab({
             บิลที่ยังไม่ได้กำหนดเดือนที่ใช้ ({records.length} ใบ)
           </span>
           <span className="text-[11px] leading-relaxed text-slate-500">
-            กด &ldquo;เลือกวันที่ใช้&rdquo; ของแต่ละบิล —
-            ระบบจะนับค่าใช้จ่ายของบิลนั้นเข้าเดือนของวันที่ใช้
+            กด &ldquo;เลือกเดือนที่ใช้&rdquo; ของแต่ละบิล —
+            ระบบจะนับค่าใช้จ่ายและภาษีซื้อของบิลนั้นเข้าเดือนที่เลือก
             (ถ้ายังไม่กำหนด จะใช้เดือนของวันที่เอกสาร)
           </span>
         </div>
@@ -62,7 +55,7 @@ export function ExpenseUseDateTab({
       {records.length === 0 ? (
         <Card className="flex flex-col items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-8 text-center shadow-2xs">
           <p className="text-sm font-bold text-slate-800">
-            กำหนดวันที่ใช้ครบทุกบิลแล้ว
+            กำหนดเดือนที่ใช้ครบทุกบิลแล้ว
           </p>
           <p className="text-xs text-slate-500">
             ไม่มีบิลที่ยังไม่ได้กำหนดเดือนที่ใช้
@@ -101,42 +94,21 @@ export function ExpenseUseDateTab({
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Popover
-                      open={openId === rec.id}
-                      onOpenChange={(open) => setOpenId(open ? rec.id : null)}
-                    >
-                      <PopoverTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          aria-label={`เลือกวันที่ใช้ของ ${rec.documentNo}`}
-                          className="h-9 gap-1.5 rounded-lg border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                        >
-                          {busy ? (
-                            <Loader2Icon className="size-3.5 animate-spin" />
-                          ) : (
-                            <CalendarIcon className="size-3.5 text-[#fe2c55]" />
-                          )}
-                          เลือกวันที่ใช้
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent align="end" className="w-auto p-3">
-                        <Calendar
-                          selected={rec.entryDate}
-                          defaultMonthIso={rec.entryDate}
-                          showCounts={false}
-                          onSelect={(iso) => {
-                            setOpenId(null);
-                            if (iso && !busy) {
-                              void onAssignUseDate(rec.id, iso);
-                            }
-                          }}
-                        />
-                      </PopoverContent>
-                    </Popover>
+                  <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
+                    <ExpenseUseMonthSelect
+                      value={rec.useDate}
+                      anchorIso={rec.entryDate}
+                      allowClear={false}
+                      disabled={busy}
+                      ariaLabel={`เลือกเดือนที่ใช้ของ ${rec.documentNo}`}
+                      placeholder="เลือกเดือนที่ใช้"
+                      onChange={(iso) => {
+                        if (iso && !busy) {
+                          void onAssignUseDate(rec.id, iso);
+                        }
+                      }}
+                      className="h-9 min-h-[36px] min-w-[170px] border-slate-200 bg-white text-slate-700"
+                    />
                   </div>
                 </div>
               );

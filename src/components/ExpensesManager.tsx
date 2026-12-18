@@ -89,7 +89,7 @@ import type {
   ExpensesOverviewData,
   MonthlyExpenseRow,
 } from "@/lib/expenses";
-import { formatTHB } from "@/lib/format";
+import { formatTHB, formatThaiMonthYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const THAI_MONTHS: Record<string, string> = {
@@ -731,8 +731,8 @@ export function ExpensesManager({
       const rec = json.record as ExpenseRecord | undefined;
       toast.success(
         useDate
-          ? `กำหนดวันที่ใช้ ${rec?.documentNo || ""} เป็น ${useDate} สำเร็จ`
-          : `ล้างวันที่ใช้ ${rec?.documentNo || ""} แล้ว`,
+          ? `กำหนดเดือนที่ใช้ ${rec?.documentNo || ""} เป็น ${formatThaiMonthYear(useDate)} สำเร็จ`
+          : `ล้างเดือนที่ใช้ ${rec?.documentNo || ""} แล้ว`,
       );
       if (rec) {
         setVoucherRecord((prev) =>

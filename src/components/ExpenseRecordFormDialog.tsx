@@ -13,6 +13,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ExpenseUseMonthSelect } from "@/components/ExpenseUseMonthSelect";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -144,7 +145,6 @@ export function ExpenseRecordFormDialog({
   const [form, setForm] = useState<ExpenseRecordFormValues>(initialValues);
   const [activeItemIdx, setActiveItemIdx] = useState(0);
   const [entryDateOpen, setEntryDateOpen] = useState(false);
-  const [useDateOpen, setUseDateOpen] = useState(false);
   const [compressingImage, setCompressingImage] = useState(false);
   const [creatingInlineCat, setCreatingInlineCat] = useState(false);
   const [inlineCatName, setInlineCatName] = useState("");
@@ -163,7 +163,6 @@ export function ExpenseRecordFormDialog({
       setForm(initialValues);
       setActiveItemIdx(0);
       setEntryDateOpen(false);
-      setUseDateOpen(false);
       setCreatingInlineCat(categories.length === 0);
       setInlineCatName("");
       setInlineCatCode("");
@@ -633,60 +632,20 @@ export function ExpenseRecordFormDialog({
                 htmlFor="exp-use-date"
                 className="text-xs font-bold text-slate-700"
               >
-                วันที่ใช้ (เดือนที่บันทึกค่าใช้จ่าย)
+                เดือนที่ใช้ (เดือนที่บันทึกค่าใช้จ่าย)
               </label>
-              <div className="flex items-center gap-1.5">
-                <Popover open={useDateOpen} onOpenChange={setUseDateOpen}>
-                  <PopoverTrigger asChild>
-                    <button
-                      id="exp-use-date"
-                      type="button"
-                      aria-label="เลือกวันที่ใช้ของบิลค่าใช้จ่าย"
-                      className="flex h-10 min-h-[40px] w-full items-center justify-between gap-2 rounded-[10px] border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-900 shadow-2xs transition-[color,box-shadow,border-color] outline-none hover:border-slate-300 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                    >
-                      <span
-                        className={
-                          form.useDate
-                            ? "truncate font-mono text-xs font-bold"
-                            : "truncate text-xs font-medium text-slate-400"
-                        }
-                      >
-                        {form.useDate
-                          ? formatThaiDate(form.useDate)
-                          : "ยังไม่กำหนด"}
-                      </span>
-                      <CalendarIcon className="size-4 shrink-0 text-slate-500" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-3">
-                    <Calendar
-                      selected={form.useDate || form.entryDate}
-                      defaultMonthIso={form.useDate || form.entryDate}
-                      showCounts={false}
-                      onSelect={(iso) => {
-                        setForm((p) => ({ ...p, useDate: iso }));
-                        setUseDateOpen(false);
-                      }}
-                    />
-                  </PopoverContent>
-                </Popover>
-                {form.useDate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label="ล้างวันที่ใช้"
-                    onClick={() => setForm((p) => ({ ...p, useDate: "" }))}
-                    className="h-10 shrink-0 px-2.5 text-xs font-semibold bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                  >
-                    <XIcon className="size-3.5" />
-                  </Button>
-                )}
-              </div>
+              <ExpenseUseMonthSelect
+                id="exp-use-date"
+                value={form.useDate}
+                anchorIso={form.entryDate}
+                onChange={(iso) => setForm((p) => ({ ...p, useDate: iso }))}
+                ariaLabel="เลือกเดือนที่ใช้ของบิลค่าใช้จ่าย"
+                placeholder="ยังไม่กำหนด (ใช้เดือนของวันที่เอกสาร)"
+              />
             </div>
             <p className="sm:col-span-2 text-[11px] leading-relaxed text-slate-500 sm:pt-6">
-              บิลจะถูกนับเข้าเดือนของ &ldquo;วันที่ใช้&rdquo; — ถ้าเว้นว่างไว้
-              ระบบจะใช้เดือนของวันที่เอกสารแทน และบิลจะรออยู่ในแท็บ
+              เลือกเดือนที่ใช้ของบิล — บิลจะถูกนับเข้าเดือนนี้ทั้งค่าใช้จ่ายและภาษีซื้อ
+              ถ้าเว้นว่างไว้ ระบบจะใช้เดือนของวันที่เอกสารแทน และบิลจะรออยู่ในแท็บ
               &ldquo;บิลที่ยังไม่ได้กำหนดเดือนที่ใช้&rdquo;
             </p>
           </div>

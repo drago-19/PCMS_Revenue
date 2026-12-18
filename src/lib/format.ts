@@ -114,6 +114,30 @@ export function formatDateLong(iso: string): string {
   return `${parts.d} ${THAI_MONTHS_SHORT[parts.m - 1]} ${parts.y}`;
 }
 
+const THAI_MONTHS_FULL = [
+  "มกราคม",
+  "กุมภาพันธ์",
+  "มีนาคม",
+  "เมษายน",
+  "พฤษภาคม",
+  "มิถุนายน",
+  "กรกฎาคม",
+  "สิงหาคม",
+  "กันยายน",
+  "ตุลาคม",
+  "พฤศจิกายน",
+  "ธันวาคม",
+];
+
+/** เดือนแบบไทยจากค่า YYYY-MM หรือ YYYY-MM-DD เช่น "ธันวาคม 2569" */
+export function formatThaiMonthYear(value: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(value ?? "");
+  if (!match) return "-";
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return "-";
+  return `${THAI_MONTHS_FULL[month - 1]} ${Number(match[1]) + 543}`;
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "-";
   const date = new Date(iso);

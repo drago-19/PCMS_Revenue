@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ExpenseRecord, ExpenseUseDateMonthSummary } from "@/lib/expenses";
-import { formatTHB } from "@/lib/format";
+import { formatTHB, formatThaiMonthYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const THAI_MONTHS_SHORT = [
@@ -248,7 +248,7 @@ export function ExpenseUseDateCalendarTab({
                       variant="outline"
                       className="border-emerald-200 bg-emerald-50 px-1.5 py-0 font-mono text-[10px] font-bold text-emerald-800"
                     >
-                      ใช้ {formatThaiDateDMY(rec.useDate)}
+                      ใช้ {formatThaiMonthYear(rec.useDate)}
                     </Badge>
                     <button
                       type="button"

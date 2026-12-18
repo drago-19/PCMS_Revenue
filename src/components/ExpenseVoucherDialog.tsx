@@ -3,23 +3,15 @@
 import React from "react";
 import {
   BookOpenTextIcon,
-  CalendarIcon,
   DownloadIcon,
   FileTextIcon,
   ImageIcon,
-  Loader2Icon,
   PencilIcon,
   PrinterIcon,
-  XIcon,
 } from "lucide-react";
+import { ExpenseUseMonthSelect } from "@/components/ExpenseUseMonthSelect";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ExpenseRecord } from "@/lib/expenses";
-import { formatTHB } from "@/lib/format";
+import { formatTHB, formatThaiMonthYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
@@ -248,8 +240,6 @@ export function ExpenseVoucherDialog({
   onEditRecord,
   onViewAccounting,
 }: ExpenseVoucherDialogProps) {
-  const [useDatePopOpen, setUseDatePopOpen] = React.useState(false);
-
   if (!record) return null;
 
   return (
@@ -273,56 +263,15 @@ export function ExpenseVoucherDialog({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {onChangeUseDate && (
-                <Popover open={useDatePopOpen} onOpenChange={setUseDatePopOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={savingUseDate}
-                      aria-label={`เลือกวันที่ใช้ของ ${record.documentNo}`}
-                      className="h-8 gap-1.5 px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                    >
-                      {savingUseDate ? (
-                        <Loader2Icon className="size-3.5 animate-spin" />
-                      ) : (
-                        <CalendarIcon className="size-3.5 text-[#fe2c55]" />
-                      )}
-                      วันที่ใช้:{" "}
-                      {record.useDate
-                        ? formatThaiDateDMY(record.useDate)
-                        : "ยังไม่กำหนด"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-3">
-                    <Calendar
-                      selected={record.useDate || record.entryDate}
-                      defaultMonthIso={record.useDate || record.entryDate}
-                      showCounts={false}
-                      onSelect={(iso) => {
-                        setUseDatePopOpen(false);
-                        if (iso) void onChangeUseDate(record.id, iso);
-                      }}
-                    />
-                    {record.useDate && (
-                      <div className="mt-2 flex justify-end">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setUseDatePopOpen(false);
-                            void onChangeUseDate(record.id, "");
-                          }}
-                          className="h-8 gap-1 px-2.5 text-xs font-semibold"
-                        >
-                          <XIcon className="size-3.5" />
-                          ล้างวันที่ใช้
-                        </Button>
-                      </div>
-                    )}
-                  </PopoverContent>
-                </Popover>
+                <ExpenseUseMonthSelect
+                  value={record.useDate}
+                  anchorIso={record.entryDate}
+                  onChange={(iso) => void onChangeUseDate(record.id, iso)}
+                  disabled={savingUseDate}
+                  ariaLabel={`เลือกเดือนที่ใช้ของ ${record.documentNo}`}
+                  prefixLabel="เดือนที่ใช้"
+                  className="h-8 min-h-[32px] w-auto min-w-[190px] bg-white border-slate-200 text-slate-700"
+                />
               )}
               {onViewAccounting && (
                 <Button
@@ -413,10 +362,10 @@ export function ExpenseVoucherDialog({
                   </span>
                 </p>
                 <p className="text-xs text-slate-600">
-                  วันที่ใช้:{" "}
-                  <span className="font-mono font-semibold text-slate-900">
+                  เดือนที่ใช้:{" "}
+                  <span className="font-semibold text-slate-900">
                     {record.useDate
-                      ? formatThaiDateDMY(record.useDate)
+                      ? formatThaiMonthYear(record.useDate)
                       : "ยังไม่กำหนด"}
                   </span>
                 </p>

@@ -15,6 +15,14 @@ import {
   upsertMonthlyExpense,
 } from "../src/lib/expenses";
 import { ensureSchema, runWithCompany } from "../src/lib/db";
+import { formatThaiMonthYear } from "../src/lib/format";
+
+test("expenses: formatThaiMonthYear formats YYYY-MM / YYYY-MM-DD as Thai month with Buddhist year", () => {
+  assert.equal(formatThaiMonthYear("2026-12"), "ธันวาคม 2569");
+  assert.equal(formatThaiMonthYear("2026-12-01"), "ธันวาคม 2569");
+  assert.equal(formatThaiMonthYear("2025-08-15"), "สิงหาคม 2568");
+  assert.equal(formatThaiMonthYear(""), "-");
+});
 
 test("expenses: calculateExpenseTaxAmounts accurately computes VAT 7% (none, exclude, include) and WHT", () => {
   // 1. No VAT, no WHT
