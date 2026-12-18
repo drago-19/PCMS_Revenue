@@ -15,6 +15,73 @@ import {
   validateJournalEntryLines,
 } from "../src/lib/accounting";
 import { ensureSchema, runWithCompany } from "../src/lib/db";
+import { buildInputVatRows } from "../src/lib/vat-report";
+import type { JournalVoucher } from "../src/lib/accounting-types";
+
+test("accounting: buildInputVatRows pulls 17111 from UV journals and falls back to expense bills without UV", () => {
+  const uvVoucher = {
+    id: "manual-99",
+    documentNo: "UV202608120001",
+    journalType: "UV",
+    entryDate: "2026-08-12",
+    yearMonth: "2026-08",
+    contactName: "TikTok Shop",
+    referenceNo: "INV-001",
+    description: "ค่าธรรมเนียม",
+    remarks: "",
+    totalDebit: 27.69,
+    totalCredit: 27.69,
+    status: "approved",
+    lines: [
+      { accountCode: "53010.03", accountName: "ค่านายหน้า", debit: 25.88, credit: 0, memo: "" },
+      { accountCode: "17111", accountName: "ภาษีซื้อ 7%", debit: 1.81, credit: 0, memo: "" },
+      { accountCode: "21390", accountName: "ค่าใช้จ่ายค้างจ่าย", debit: 0, credit: 27.69, memo: "" },
+    ],
+  } as JournalVoucher;
+  const rows = buildInputVatRows([uvVoucher], [
+    {
+      id: 10,
+      documentNo: "EXP202609020001",
+      entryDate: "2026-09-02",
+      useDate: "",
+      yearMonth: "2026-09",
+      categoryId: 1,
+      categoryName: "การตลาด",
+      categoryAccountCode: "51020.01",
+      categoryColor: "rose",
+      title: "ค่าโฆษณา",
+      amount: 250,
+      subtotalAmount: 233.64,
+      vatType: "exclude",
+      vatAmount: 16.36,
+      whtRate: 0,
+      whtAmount: 0,
+      netPaidAmount: 250,
+      vendorName: "Shopee",
+      vendorTaxId: "0105558019581",
+      taxInvoiceNo: "TI-002",
+      paymentStatus: "paid",
+      paymentMethod: "transfer",
+      attachmentUrl: null,
+      attachmentName: null,
+      note: null,
+      createdAt: "",
+      updatedAt: "",
+      items: [],
+    } as never,
+  ]);
+  assert.equal(rows.length, 2);
+  const fromJournal = rows.find((r) => r.source === "journal");
+  assert.ok(fromJournal);
+  assert.equal(fromJournal?.yearMonth, "2026-08");
+  assert.equal(fromJournal?.baseAmount, 25.88);
+  assert.equal(fromJournal?.vatAmount, 1.81);
+  const fromExpense = rows.find((r) => r.source === "expense");
+  assert.ok(fromExpense);
+  assert.equal(fromExpense?.yearMonth, "2026-09");
+  assert.equal(fromExpense?.baseAmount, 233.64);
+  assert.equal(fromExpense?.vatAmount, 16.36);
+});
 
 test("accounting: pure helpers validate double-entry journal lines and ending balances accurately", () => {
   // 1. Account type inference from code prefix

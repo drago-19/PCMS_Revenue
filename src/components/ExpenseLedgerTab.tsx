@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  BookOpenTextIcon,
   CheckCircle2Icon,
   ClockIcon,
   CopyIcon,
@@ -90,6 +91,8 @@ interface ExpenseLedgerTabProps {
   onStatusChange: (id: number, status: ExpensePaymentStatus) => void;
   onPreviewReceipt: (rec: ExpenseRecord) => void;
   onPrintVoucher: (rec: ExpenseRecord) => void;
+  /** เปิดดูการลงบัญชี (ใบสำคัญสมุดรายวัน UV/PV) ของบิล */
+  onViewAccounting?: (rec: ExpenseRecord) => void;
   onAddCategory: () => void;
   deletingRecordId: number | null;
   updatingStatusId: number | null;
@@ -108,6 +111,7 @@ export function ExpenseLedgerTab({
   onStatusChange,
   onPreviewReceipt,
   onPrintVoucher,
+  onViewAccounting,
   onAddCategory,
   deletingRecordId,
   updatingStatusId,
@@ -1129,6 +1133,15 @@ export function ExpenseLedgerTab({
                             <PrinterIcon className="mr-2 size-3.5 text-[#fe2c55]" />
                             ดู / พิมพ์ใบสำคัญจ่าย
                           </DropdownMenuItem>
+                          {onViewAccounting && (
+                            <DropdownMenuItem
+                              onClick={() => onViewAccounting(rec)}
+                              className="text-xs font-medium cursor-pointer rounded-lg py-1.5"
+                            >
+                              <BookOpenTextIcon className="mr-2 size-3.5 text-sky-600" />
+                              ดูการลงบัญชี (UV/PV)
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem
                             onClick={() => onPreviewReceipt(rec)}
                             className="text-xs font-medium cursor-pointer rounded-lg py-1.5"

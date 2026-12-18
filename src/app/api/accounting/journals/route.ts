@@ -58,6 +58,7 @@ export async function POST(request: Request) {
 
     const voucher = await createManualJournalEntry({
       entryDate: String(body.entryDate || ""),
+      taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
       journalType: (body.journalType as JournalBookType) || "JV",
       documentPrefix: validPrefix,
       contactName: String(body.contactName || ""),
@@ -127,6 +128,7 @@ export async function PUT(request: Request) {
       });
       voucher = await updateManualJournalEntry(id, {
         entryDate: String(body.entryDate || ""),
+        taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
         contactName: String(body.contactName || ""),
         referenceNo: String(body.referenceNo || ""),
         description: String(body.description || ""),

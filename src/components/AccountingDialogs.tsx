@@ -674,6 +674,9 @@ export function JournalVoucherDetailDialog({
               <div className="text-[12px] text-slate-600">
                 วันที่: {formatThaiDate(voucher.entryDate)}
               </div>
+              <div className="text-[12px] text-slate-600">
+                เดือนที่ใช้ภาษี: {voucher.yearMonth}
+              </div>
             </div>
           </div>
 
@@ -903,6 +906,8 @@ export interface InitialJournalDraft {
   editDocumentNo?: string;
   documentPrefix?: JournalDocPrefix;
   entryDate?: string;
+  /** เดือนที่ใช้ภาษี (YYYY-MM) */
+  taxMonth?: string;
   description?: string;
   contactName?: string;
   referenceNo?: string;
@@ -927,6 +932,30 @@ export function CreateManualJournalDialog({
   const [entryDate, setEntryDate] = useState(
     () => initialDraft?.entryDate || todayIso(),
   );
+  const [taxMonth, setTaxMonth] = useState(
+    () =>
+      initialDraft?.taxMonth ||
+      (initialDraft?.entryDate || todayIso()).slice(0, 7),
+  );
+  const taxMonthOptions = (() => {
+    const anchor = Number(entryDate.slice(0, 4)) || new Date().getFullYear();
+    const options: { value: string; label: string }[] = [];
+    const values = new Set<string>();
+    for (let y = anchor + 1; y >= anchor - 3; y--) {
+      for (let m = 12; m >= 1; m--) {
+        const value = `${y}-${String(m).padStart(2, "0")}`;
+        values.add(value);
+        options.push({ value, label: `งวด ${value} (พ.ศ. ${y + 543})` });
+      }
+    }
+    if (!values.has(taxMonth)) {
+      options.unshift({
+        value: taxMonth,
+        label: `งวด ${taxMonth} (พ.ศ. ${(Number(taxMonth.slice(0, 4)) || anchor) + 543})`,
+      });
+    }
+    return options;
+  })();
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [documentPrefix, setDocumentPrefix] = useState<JournalDocPrefix>(
     () => initialDraft?.documentPrefix || "JV",
@@ -966,6 +995,10 @@ export function CreateManualJournalDialog({
     if (open && initialDraft) {
       setDocumentPrefix(initialDraft.documentPrefix || "JV");
       if (initialDraft.entryDate) setEntryDate(initialDraft.entryDate);
+      setTaxMonth(
+        initialDraft.taxMonth ||
+          (initialDraft.entryDate || entryDate).slice(0, 7),
+      );
       setDescription(initialDraft.description || "");
       setContactName(initialDraft.contactName || "");
       setReferenceNo(initialDraft.referenceNo || "");
@@ -1209,6 +1242,7 @@ export function CreateManualJournalDialog({
         body: JSON.stringify({
           id: initialDraft?.editId,
           entryDate,
+          taxMonth,
           journalType,
           documentPrefix,
           description: description.trim() || "รายการสมุดรายวัน",
@@ -1302,7 +1336,7 @@ export function CreateManualJournalDialog({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label className="mb-1.5 block text-[12px] font-semibold text-foreground">
                 วันที่เอกสาร *
@@ -1326,12 +1360,37 @@ export function CreateManualJournalDialog({
                     defaultMonthIso={entryDate}
                     showCounts={false}
                     onSelect={(iso) => {
+                      const prevDefault = entryDate.slice(0, 7);
                       setEntryDate(iso);
+                      if (taxMonth === prevDefault) setTaxMonth(iso.slice(0, 7));
                       setDatePickerOpen(false);
                     }}
                   />
                 </PopoverContent>
               </Popover>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-[12px] font-semibold text-foreground">
+                เดือนที่ใช้ภาษี (งวด ภ.พ.30)
+              </label>
+              <Select
+                value={taxMonth}
+                onValueChange={(val) => setTaxMonth(val)}
+              >
+                <SelectTrigger
+                  aria-label="เลือกเดือนที่ใช้ภาษี"
+                  className="h-10 min-h-[40px] w-full rounded-[10px] border-input bg-card px-3 text-[13px] font-medium text-foreground shadow-xs"
+                >
+                  <SelectValue placeholder="เลือกเดือนที่ใช้ภาษี" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {taxMonthOptions.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <label className="mb-1.5 block text-[12px] font-semibold text-foreground">
@@ -1349,7 +1408,7 @@ export function CreateManualJournalDialog({
                 >
                   <SelectValue placeholder="เลือกสมุดรายวัน" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper">
                   <SelectItem value="JV">JV — สมุดรายวันทั่วไป</SelectItem>
                   <SelectItem value="OP">OP — บันทึกยอดยกมาต้นงวด</SelectItem>
                   <SelectItem value="UV">UV — สมุดรายวันซื้อ</SelectItem>

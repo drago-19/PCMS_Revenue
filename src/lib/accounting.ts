@@ -25,7 +25,6 @@ import {
   type LedgerMovementItem,
   type NormalBalance,
 } from "./accounting-types";
-import { getAccountingAutoJournalSettings } from "./accounting-settings";
 import { listExpenseCategories, listExpenseRecords } from "./expenses";
 import { BILLABLE_ORDER_OR_COMPENSATION_SQL } from "./invoice-eligibility";
 
@@ -455,6 +454,8 @@ function mapManualJournalRow(r: Record<string, unknown>): JournalVoucher {
 
 export interface CreateManualJournalInput {
   entryDate: string;
+  /** เดือนที่ใช้ภาษี (YYYY-MM) — ไม่ส่ง = ใช้เดือนของวันที่เอกสาร */
+  taxMonth?: string;
   journalType?: JournalBookType;
   documentPrefix?: "JV" | "OP" | "UV" | "SV" | "PV" | "RV";
   contactName?: string;
@@ -496,7 +497,10 @@ export async function createManualJournalEntry(
   const prefix = rawPrefix === "OP" ? "OP" : journalType;
   const dateCompact = input.entryDate.replace(/-/g, "");
   const docPrefix = `${prefix}${dateCompact}`;
-  const yearMonth = input.entryDate.slice(0, 7);
+  const yearMonth =
+    input.taxMonth && /^\d{4}-\d{2}$/.test(input.taxMonth)
+      ? input.taxMonth
+      : input.entryDate.slice(0, 7);
   const description =
     String(input.description || "").trim().slice(0, 240) ||
     "สมุดรายวันทั่วไป";
@@ -603,7 +607,10 @@ export async function updateManualJournalEntry(
     throw new Error(validation.error || "รายการเดบิต/เครดิตไม่สมดุล");
   }
 
-  const yearMonth = input.entryDate.slice(0, 7);
+  const yearMonth =
+    input.taxMonth && /^\d{4}-\d{2}$/.test(input.taxMonth)
+      ? input.taxMonth
+      : input.entryDate.slice(0, 7);
   const rawPrefix =
     input.documentPrefix || input.journalType
       ? String(input.documentPrefix || input.journalType)
@@ -927,7 +934,6 @@ export async function getAccountingOverview(
         [],
         db,
       );
-    const q7 = () => getAccountingAutoJournalSettings(db);
     if (db) {
       return [
         await q1(),
@@ -936,10 +942,9 @@ export async function getAccountingOverview(
         await q4(),
         await q5(),
         await q6(),
-        await q7(),
       ] as const;
     }
-    return Promise.all([q1(), q2(), q3(), q4(), q5(), q6(), q7()]);
+    return Promise.all([q1(), q2(), q3(), q4(), q5(), q6()]);
   };
 
   const [
@@ -949,10 +954,7 @@ export async function getAccountingOverview(
     directExpenseRows,
     salesAggs,
     yearMonthRows,
-    autoJournalSettings,
   ] = await runQueries();
-  const autoJournalFromExpenses =
-    autoJournalSettings.autoJournalFromExpenses;
 
   const accountMap = new Map<string, ChartOfAccount>();
   for (const acc of coaList) {
@@ -1045,9 +1047,8 @@ export async function getAccountingOverview(
   }
 
   // 3. Purchase Journal (UV) & Payment Journal (PV) from Expense Records (EXP...) entered by user
-  // ปิดได้ด้วยสวิตช์ "สร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่าย" (app_settings.accounting_auto_journal)
+  // บิลค่าใช้จ่ายต้องลงสมุดรายวันและงบการเงินเสมอ (ไม่มีสวิตช์ปิดแล้ว)
   for (const exp of expenseRecords) {
-    if (!autoJournalFromExpenses) break;
     const expAccountCode =
       exp.categoryAccountCode.trim() &&
       accountMap.has(exp.categoryAccountCode.trim())
@@ -1232,7 +1233,6 @@ export async function getAccountingOverview(
 
   // 3b. Direct Monthly Expenses (`monthly_expenses` table — #26: sync with /expenses overview)
   for (const dirRow of directExpenseRows) {
-    if (!autoJournalFromExpenses) break;
     const ym = String(dirRow.year_month || "");
     if (!ym) continue;
     if (parsedPeriod.mode === "year" && !ym.startsWith(parsedPeriod.raw)) continue;

@@ -2,6 +2,7 @@
 
 import React from "react";
 import {
+  BookOpenTextIcon,
   CalendarIcon,
   DownloadIcon,
   FileTextIcon,
@@ -233,6 +234,8 @@ interface ExpenseVoucherDialogProps {
   savingUseDate?: boolean;
   /** เปิดฟอร์มแก้ไขบิลค่าใช้จ่าย */
   onEditRecord?: (rec: ExpenseRecord) => void;
+  /** เปิดดูการลงบัญชี (ใบสำคัญสมุดรายวัน UV/PV) ของบิลนี้ */
+  onViewAccounting?: (rec: ExpenseRecord) => void;
 }
 
 export function ExpenseVoucherDialog({
@@ -243,6 +246,7 @@ export function ExpenseVoucherDialog({
   onChangeUseDate,
   savingUseDate = false,
   onEditRecord,
+  onViewAccounting,
 }: ExpenseVoucherDialogProps) {
   const [useDatePopOpen, setUseDatePopOpen] = React.useState(false);
 
@@ -319,6 +323,21 @@ export function ExpenseVoucherDialog({
                     )}
                   </PopoverContent>
                 </Popover>
+              )}
+              {onViewAccounting && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 px-3 text-xs font-semibold bg-white border-sky-200 text-sky-700 hover:bg-sky-50"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onViewAccounting(record);
+                  }}
+                >
+                  <BookOpenTextIcon className="size-3.5" />
+                  ดูการลงบัญชี
+                </Button>
               )}
               {onEditRecord && (
                 <Button

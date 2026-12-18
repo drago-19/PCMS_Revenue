@@ -1,0 +1,111 @@
+import type { JournalVoucher } from "./accounting-types";
+import type { ExpenseRecord } from "./expense-math";
+
+function round2(n: number): number {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+export interface InputVatRow {
+  id: string;
+  /** journal = มาจากสมุดรายวันซื้อ (UV), expense = บิลค่าใช้จ่ายที่ยังไม่มีใบสำคัญ UV */
+  source: "journal" | "expense";
+  yearMonth: string;
+  entryDate: string;
+  documentNo: string;
+  taxInvoiceNo: string;
+  vendorName: string;
+  vendorTaxId: string;
+  categoryLabel: string;
+  baseAmount: number;
+  vatAmount: number;
+  voucher?: JournalVoucher;
+  record?: ExpenseRecord;
+}
+
+/**
+ * รายการภาษีซื้อ 7% (บัญชี 17111) สำหรับรายงานภาษีซื้อ ภ.พ.30
+ * ใช้สมุดรายวันซื้อ (UV) เป็นแหล่งหลัก — บิลค่าใช้จ่ายที่ไม่มีใบสำคัญ UV (เช่น ปิดสมุดรายวันอัตโนมัติ)
+ * ยังแสดงเป็นรายการจากบิลเพื่อไม่ให้ภาษีซื้อหาย
+ */
+export function buildInputVatRows(
+  journals: JournalVoucher[],
+  expenseRecords: ExpenseRecord[],
+): InputVatRow[] {
+  const rows: InputVatRow[] = [];
+  const coveredExpenseIds = new Set<number>();
+  const recordsById = new Map<number, ExpenseRecord>();
+  for (const rec of expenseRecords) {
+    recordsById.set(rec.id, rec);
+  }
+
+  for (const voucher of journals) {
+    if (voucher.journalType !== "UV" || voucher.status === "void") continue;
+    const vat = round2(
+      voucher.lines
+        .filter((l) => l.accountCode.trim() === "17111")
+        .reduce(
+          (s, l) => s + (Number(l.debit) || 0) - (Number(l.credit) || 0),
+          0,
+        ),
+    );
+    if (vat <= 0) continue;
+    const base = round2(Math.max(0, voucher.totalDebit - vat));
+    const linkedMatch = /^uv-(\d+)$/.exec(voucher.id);
+    const rec = linkedMatch
+      ? recordsById.get(Number(linkedMatch[1]))
+      : undefined;
+    if (rec) coveredExpenseIds.add(rec.id);
+
+    const expenseLine = voucher.lines.find(
+      (l) => l.accountCode.trim() !== "17111" && (Number(l.debit) || 0) > 0,
+    );
+    rows.push({
+      id: `uv-${voucher.id}`,
+      source: "journal",
+      yearMonth: voucher.yearMonth || voucher.entryDate.slice(0, 7),
+      entryDate: voucher.entryDate,
+      documentNo: voucher.documentNo,
+      taxInvoiceNo: rec?.taxInvoiceNo || voucher.referenceNo || "",
+      vendorName: rec?.vendorName || voucher.contactName || voucher.description,
+      vendorTaxId: rec?.vendorTaxId || "",
+      categoryLabel: rec
+        ? `${rec.categoryAccountCode} ${rec.categoryName}`.trim()
+        : expenseLine
+          ? `${expenseLine.accountCode} ${expenseLine.accountName}`.trim()
+          : voucher.description,
+      baseAmount: base,
+      vatAmount: vat,
+      voucher,
+      record: rec,
+    });
+  }
+
+  for (const rec of expenseRecords) {
+    if (rec.paymentStatus === "void") continue;
+    if (coveredExpenseIds.has(rec.id)) continue;
+    const vat = round2(rec.vatAmount);
+    if (vat <= 0) continue;
+    const base = round2(rec.subtotalAmount || rec.amount - rec.vatAmount);
+    rows.push({
+      id: `exp-${rec.id}`,
+      source: "expense",
+      yearMonth: rec.yearMonth || rec.entryDate.slice(0, 7),
+      entryDate: rec.entryDate,
+      documentNo: rec.documentNo,
+      taxInvoiceNo: rec.taxInvoiceNo || "",
+      vendorName: rec.vendorName || rec.title,
+      vendorTaxId: rec.vendorTaxId || "",
+      categoryLabel: `${rec.categoryAccountCode} ${rec.categoryName}`.trim(),
+      baseAmount: base,
+      vatAmount: vat,
+      record: rec,
+    });
+  }
+
+  rows.sort((a, b) => {
+    const cmp = b.entryDate.localeCompare(a.entryDate);
+    if (cmp !== 0) return cmp;
+    return b.documentNo.localeCompare(a.documentNo);
+  });
+  return rows;
+}

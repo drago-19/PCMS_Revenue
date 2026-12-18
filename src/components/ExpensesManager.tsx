@@ -150,6 +150,8 @@ interface ExpensesManagerProps {
   /** บิลที่ต้องการเปิดฟอร์มแก้ไขทันที (ส่งมาจากหน้าอื่น เช่น รายงานภาษีซื้อ) */
   editRecordRequest?: ExpenseRecord | null;
   onEditRecordRequestHandled?: () => void;
+  /** เปิดดูการลงบัญชี (ใบสำคัญสมุดรายวัน UV/PV) ของบิล */
+  onViewBillAccounting?: (rec: ExpenseRecord) => void;
 }
 
 export function ExpensesManager({
@@ -159,6 +161,7 @@ export function ExpensesManager({
   seller,
   editRecordRequest,
   onEditRecordRequestHandled,
+  onViewBillAccounting,
 }: ExpensesManagerProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -978,6 +981,7 @@ export function ExpensesManager({
               setVoucherRecord(rec);
               setVoucherOpen(true);
             }}
+            onViewAccounting={onViewBillAccounting}
             onAddCategory={() => setAddCategoryOpen(true)}
             deletingRecordId={deletingRecordId}
             updatingStatusId={updatingStatusId}
@@ -1963,6 +1967,7 @@ export function ExpensesManager({
         onOpenChange={setVoucherOpen}
         record={voucherRecord}
         seller={seller}
+        onViewAccounting={onViewBillAccounting}
         onChangeUseDate={handleChangeUseDate}
         savingUseDate={
           savingUseDateId !== null && voucherRecord?.id === savingUseDateId

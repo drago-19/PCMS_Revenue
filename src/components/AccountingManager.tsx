@@ -43,7 +43,6 @@ import {
 import { ExpensesManager } from "@/components/ExpensesManager";
 import { ExpenseVoucherDialog } from "@/components/ExpenseVoucherDialog";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
 import { TabSelect } from "@/components/ui/tab-select";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -570,7 +569,6 @@ export function AccountingManager({
   initialVat = "pp30_summary",
   initialExp = "ledger",
   seller,
-  initialAutoJournalFromExpenses = true,
 }: {
   initialData: AccountingOverviewData;
   expensesData?: ExpensesOverviewData;
@@ -581,7 +579,6 @@ export function AccountingManager({
   initialVat?: VatReportSubView;
   initialExp?: "ledger" | "wht" | "table";
   seller?: SellerInfo;
-  initialAutoJournalFromExpenses?: boolean;
 }) {
   const safeExpensesData = expensesData ?? EMPTY_EXPENSES_DATA;
   const router = useRouter();
@@ -601,36 +598,6 @@ export function AccountingManager({
     initialExp,
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [autoJournalFromExpenses, setAutoJournalFromExpenses] = useState(
-    initialAutoJournalFromExpenses,
-  );
-  const [savingAutoJournal, setSavingAutoJournal] = useState(false);
-
-  const handleToggleAutoJournal = async (next: boolean) => {
-    setSavingAutoJournal(true);
-    try {
-      const res = await fetch("/api/accounting/auto-journal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ autoJournalFromExpenses: next }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "ไม่สามารถบันทึกค่าตั้งได้");
-      }
-      setAutoJournalFromExpenses(next);
-      toast.success(
-        next
-          ? "เปิดสร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่ายแล้ว"
-          : "ปิดสร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่ายแล้ว",
-      );
-      refreshData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
-    } finally {
-      setSavingAutoJournal(false);
-    }
-  };
 
   // Sorting, status filter, selection & pagination states (FlowAccount parity)
   const [ledgerSortField, setLedgerSortField] = useState<"code" | "balance">("code");
@@ -1028,6 +995,7 @@ export function AccountingManager({
       editDocumentNo: voucher.documentNo,
       documentPrefix: prefix,
       entryDate: voucher.entryDate,
+      taxMonth: voucher.yearMonth,
       description: voucher.description,
       contactName: voucher.contactName,
       referenceNo: voucher.referenceNo,
@@ -1035,6 +1003,17 @@ export function AccountingManager({
       lines: voucher.lines.map((l) => ({ ...l })),
     });
     setCreateJvOpen(true);
+  };
+
+  const handleViewBillAccounting = (rec: ExpenseRecord) => {
+    const uv = initialData.journals.find((j) => j.id === `uv-${rec.id}`);
+    const pv = initialData.journals.find((j) => j.id === `pv-${rec.id}`);
+    const voucher = uv ?? pv;
+    if (!voucher) {
+      toast.error("ยังไม่พบบันทึกบัญชีของบิลนี้");
+      return;
+    }
+    setSelectedVoucher(voucher);
   };
 
   const handleDuplicateVoucher = (voucher: JournalVoucher) => {
@@ -1317,18 +1296,6 @@ export function AccountingManager({
             isPending={isPending}
             onSelectPeriod={(val) => handlePeriodChange(val)}
           />
-          <label
-            className="flex min-h-10 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-border bg-background px-2.5 text-[12px] font-semibold lg:flex-none"
-            title="สร้างสมุดรายวัน UV/PV อัตโนมัติจากบิลค่าใช้จ่าย"
-          >
-            <Switch
-              checked={autoJournalFromExpenses}
-              disabled={savingAutoJournal}
-              onCheckedChange={(checked) => void handleToggleAutoJournal(checked)}
-              aria-label="สร้างสมุดรายวันอัตโนมัติจากบิลค่าใช้จ่าย"
-            />
-            <span className="whitespace-nowrap">สมุดรายวันอัตโนมัติ</span>
-          </label>
           <Button
             type="button"
             variant="outline"
@@ -1565,6 +1532,7 @@ export function AccountingManager({
           seller={seller}
           editRecordRequest={vatEditRecord}
           onEditRecordRequestHandled={() => setVatEditRecord(null)}
+          onViewBillAccounting={handleViewBillAccounting}
         />
       ) : activeTab === "vat" ? (
         <AccountingVatTab
@@ -1578,6 +1546,7 @@ export function AccountingManager({
             setExpSubView("ledger");
           }}
           onViewRecord={(rec) => setVatVoucherRecord(rec)}
+          onViewJournal={(voucher) => setSelectedVoucher(voucher)}
           onOpenVatClosingJv={({ yearMonth, outputVat, inputVat }) => {
             const outAmt = Math.round((outputVat || 0) * 100) / 100;
             const inAmt = Math.round((inputVat || 0) * 100) / 100;
@@ -2697,6 +2666,10 @@ export function AccountingManager({
           }}
           record={vatVoucherRecord}
           seller={seller}
+          onViewAccounting={(rec) => {
+            setVatVoucherRecord(null);
+            handleViewBillAccounting(rec);
+          }}
           onEditRecord={(rec) => {
             setVatVoucherRecord(null);
             setActiveTab("expenses");

@@ -26,8 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { AccountingOverviewData } from "@/lib/accounting-types";
+import type {
+  AccountingOverviewData,
+  JournalVoucher,
+} from "@/lib/accounting-types";
 import type { ExpenseRecord, ExpensesOverviewData } from "@/lib/expense-math";
+import { buildInputVatRows, type InputVatRow } from "@/lib/vat-report";
 import { formatBaht, formatThaiDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -99,6 +103,7 @@ export function AccountingVatTab({
   onOpenVatClosingJv,
   onGoToCreateExpense,
   onViewRecord,
+  onViewJournal,
 }: {
   accountingData: AccountingOverviewData;
   expensesData: ExpensesOverviewData;
@@ -112,6 +117,7 @@ export function AccountingVatTab({
   }) => void;
   onGoToCreateExpense?: () => void;
   onViewRecord?: (rec: ExpenseRecord) => void;
+  onViewJournal?: (voucher: JournalVoucher) => void;
 }) {
   const [internalSubView, setInternalSubView] = useState<VatReportSubView>(
     controlledSubView || "pp30_summary",
@@ -192,12 +198,13 @@ export function AccountingVatTab({
     });
   }, [accountingData.journals]);
 
-  // 2. รายการภาษีซื้อ (Input VAT 7%) จากบิลค่าใช้จ่าย EXP... ที่มี VAT > 0 และไม่ถูกยกเลิก
-  const inputVatRecords = useMemo<ExpenseRecord[]>(() => {
-    return expensesData.records.filter(
-      (r) => r.paymentStatus !== "void" && round2(r.vatAmount) > 0,
+  // 2. รายการภาษีซื้อ (Input VAT 7%) — สมุดรายวันซื้อ (UV) บัญชี 17111 + บิลค่าใช้จ่ายที่มี VAT
+  const inputVatRows = useMemo<InputVatRow[]>(() => {
+    return buildInputVatRows(
+      accountingData.journals,
+      expensesData.records,
     );
-  }, [expensesData.records]);
+  }, [accountingData.journals, expensesData.records]);
 
   // 3. ตารางสรุปภาษีมูลค่าเพิ่ม ภ.พ.30 รายเดือน
   const monthlyVatRows = useMemo<MonthlyVatRow[]>(() => {
@@ -231,11 +238,11 @@ export function AccountingVatTab({
       m.outputChannelCount += 1;
     }
 
-    for (const inRec of inputVatRecords) {
-      if (!inRec.yearMonth) continue;
-      const m = ensureMonth(inRec.yearMonth);
-      const base = round2(inRec.subtotalAmount || inRec.amount - inRec.vatAmount);
-      const vat = round2(inRec.vatAmount);
+    for (const inRow of inputVatRows) {
+      if (!inRow.yearMonth) continue;
+      const m = ensureMonth(inRow.yearMonth);
+      const base = round2(inRow.baseAmount);
+      const vat = round2(inRow.vatAmount);
       const gross = round2(base + vat);
       m.inputGross = round2(m.inputGross + gross);
       m.inputBase = round2(m.inputBase + base);
@@ -250,7 +257,7 @@ export function AccountingVatTab({
 
     list.sort((a, b) => b.yearMonth.localeCompare(a.yearMonth));
     return list;
-  }, [outputVatRows, inputVatRecords]);
+  }, [outputVatRows, inputVatRows]);
 
   const filteredMonthlyRows = useMemo(() => {
     if (selectedMonthFilter === "all") return monthlyVatRows;
@@ -262,10 +269,10 @@ export function AccountingVatTab({
     return outputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [outputVatRows, selectedMonthFilter]);
 
-  const filteredInputRecords = useMemo(() => {
-    if (selectedMonthFilter === "all") return inputVatRecords;
-    return inputVatRecords.filter((r) => r.yearMonth === selectedMonthFilter);
-  }, [inputVatRecords, selectedMonthFilter]);
+  const filteredInputVatRows = useMemo(() => {
+    if (selectedMonthFilter === "all") return inputVatRows;
+    return inputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
+  }, [inputVatRows, selectedMonthFilter]);
 
   const totals = useMemo(() => {
     const totalOutputGross = round2(
@@ -359,8 +366,9 @@ export function AccountingVatTab({
       toast.success("ดาวน์โหลดรายงานภาษีขายเรียบร้อย");
     } else {
       const headers = [
-        "งวดเดือน",
+        "งวดเดือนภาษี",
         "วันที่ใบกำกับภาษี",
+        "ที่มา",
         "เลขที่ใบกำกับภาษีซื้อ",
         "เลขที่เอกสารระบบ",
         "ชื่อผู้ขาย / ร้านค้า",
@@ -370,17 +378,18 @@ export function AccountingVatTab({
         "ภาษีซื้อ 7%",
         "ยอดรวมทั้งสิ้น",
       ];
-      const rows = filteredInputRecords.map((r) => {
-        const base = round2(r.subtotalAmount || r.amount - r.vatAmount);
+      const rows = filteredInputVatRows.map((r) => {
+        const base = round2(r.baseAmount);
         const vat = round2(r.vatAmount);
         return [
           r.yearMonth,
           r.entryDate,
+          r.source === "journal" ? "สมุดรายวันซื้อ (UV)" : "บิลค่าใช้จ่าย",
           r.taxInvoiceNo || "-",
           r.documentNo,
-          r.vendorName || r.title,
+          r.vendorName || "-",
           r.vendorTaxId || "-",
-          `${r.categoryAccountCode} ${r.categoryName}`,
+          r.categoryLabel,
           base.toFixed(2),
           vat.toFixed(2),
           round2(base + vat).toFixed(2),
@@ -431,7 +440,7 @@ export function AccountingVatTab({
               variant="outline"
               className="border-sky-200 bg-white font-mono text-[11px] font-semibold text-sky-800"
             >
-              17111 · {inputVatRecords.length} ใบกำกับภาษี
+              17111 · {inputVatRows.length} รายการ
             </Badge>
           </div>
           <div className="font-mono text-[20px] font-extrabold text-sky-950">
@@ -513,7 +522,7 @@ export function AccountingVatTab({
             {
               value: "input_vat",
               label: "รายงานภาษีซื้อ ภ.พ.30",
-              count: inputVatRecords.length,
+              count: inputVatRows.length,
             },
             {
               value: "output_vat",
@@ -627,7 +636,7 @@ export function AccountingVatTab({
                   : "bg-background text-muted-foreground",
               )}
             >
-              {inputVatRecords.length}
+              {inputVatRows.length}
             </span>
           </button>
 
@@ -669,13 +678,13 @@ export function AccountingVatTab({
             >
               <SelectValue placeholder="เลือกเดือนภาษี" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent position="popper">
               <SelectItem value="all">
                 ทุกเดือนภาษี ({monthlyVatRows.length})
               </SelectItem>
               {monthlyVatRows.map((m) => (
                 <SelectItem key={m.yearMonth} value={m.yearMonth}>
-                  งวดเดือน {m.yearMonth}
+                  เดือนที่ใช้ภาษี {m.yearMonth}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -732,7 +741,7 @@ export function AccountingVatTab({
                 ตารางสรุปการคำนวณภาษีมูลค่าเพิ่มรายเดือน (แบบ ภ.พ.30)
               </span>
               <span className="ml-2 text-muted-foreground">
-                (คำนวณภาษีขาย 7% จากยอดขายรวมภาษีแพลตฟอร์ม หักด้วยภาษีซื้อจากบิลค่าใช้จ่าย)
+                (คำนวณภาษีขาย 7% จากยอดขายรวมภาษีแพลตฟอร์ม หักด้วยภาษีซื้อจากสมุดรายวันซื้อ (UV) และบิลค่าใช้จ่าย — เลือกเดือนที่ใช้ภาษีได้จากช่องด้านบน)
               </span>
             </div>
             <Badge
@@ -791,7 +800,7 @@ export function AccountingVatTab({
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-bold text-foreground">
                           {row.yearMonth}
                           <div className="font-sans text-[11px] font-normal text-muted-foreground">
-                            ขาย {row.outputChannelCount} ช่องทาง · ซื้อ {row.inputBillCount} บิล
+                            ขาย {row.outputChannelCount} ช่องทาง · ซื้อ {row.inputBillCount} รายการ
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-foreground">
@@ -961,38 +970,40 @@ export function AccountingVatTab({
         <Card className="overflow-hidden border-border">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3 text-[12.5px]">
             <div className="font-bold text-foreground">
-              รายงานภาษีซื้อ 7% (ผังบัญชี 17111) จากบิลค่าใช้จ่ายบริษัท
-              {onViewRecord && (
+              รายงานภาษีซื้อ 7% (ผังบัญชี 17111) จากสมุดรายวันซื้อ (UV)
+              และบิลค่าใช้จ่าย
+              {(onViewJournal || onViewRecord) && (
                 <span className="ml-2 font-normal text-muted-foreground">
-                  (คลิกที่แถวเพื่อดูบิล)
+                  (คลิกที่แถวเพื่อเปิดใบสำคัญสมุดรายวัน / บิล)
                 </span>
               )}
             </div>
             <div className="font-mono text-[12px] font-semibold text-sky-900">
               รวมภาษีซื้อที่แสดง: ฿
               {formatBaht(
-                filteredInputRecords.reduce((s, r) => s + r.vatAmount, 0),
+                filteredInputVatRows.reduce((s, r) => s + r.vatAmount, 0),
               )}
             </div>
           </div>
 
-          {filteredInputRecords.length === 0 ? (
+          {filteredInputVatRows.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <div className="text-[14px] font-bold text-foreground">
-                ยังไม่มีใบกำกับภาษีซื้อ 7% ในงวดที่เลือก
+                ยังไม่มีรายการภาษีซื้อ 7% ในงวดที่เลือก
               </div>
-              <p className="mt-1 max-w-[520px] text-[12.5px] text-muted-foreground">
-                เมื่อคุณบันทึกบิลค่าใช้จ่ายในแท็บ &ldquo;บิลรายจ่าย & กำไร&rdquo; และเลือกคำนวณภาษีมูลค่าเพิ่ม 7% (แยกนอกหรือรวมใน) รายการจะปรากฏในรายงานภาษีซื้อและนำไปหักภาษีขายในแบบ ภ.พ.30 อัตโนมัติ
+              <p className="mt-1 max-w-[560px] text-[12.5px] text-muted-foreground">
+                ภาษีซื้อจากสมุดรายวันซื้อ (UV) ที่เดบิตบัญชี 17111 และบิลค่าใช้จ่ายที่เลือกคำนวณภาษีมูลค่าเพิ่ม 7% จะปรากฏที่นี่โดยอัตโนมัติ — เลือกเดือนที่ใช้ภาษีจากช่องด้านบนเพื่อกรองตามงวด ภ.พ.30
               </p>
             </div>
           ) : (
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full min-w-[860px] border-collapse text-left text-[12.5px] print:min-w-0">
+              <table className="w-full min-w-[960px] border-collapse text-left text-[12.5px] print:min-w-0">
                 <thead className="bg-sky-700 text-white">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">วันที่</th>
+                    <th className="px-4 py-3 font-semibold">วันที่ / งวดภาษี</th>
+                    <th className="px-3 py-3 font-semibold">ที่มา</th>
                     <th className="px-3 py-3 font-semibold">เลขที่ใบกำกับภาษีซื้อ</th>
-                    <th className="px-3 py-3 font-semibold">เลขที่เอกสาร EXP</th>
+                    <th className="px-3 py-3 font-semibold">เลขที่เอกสาร</th>
                     <th className="px-3 py-3 font-semibold">
                       ชื่อผู้ขาย / เลขผู้เสียภาษี 13 หลัก
                     </th>
@@ -1009,44 +1020,66 @@ export function AccountingVatTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-card">
-                  {filteredInputRecords.map((rec) => {
-                    const base = round2(
-                      rec.subtotalAmount || rec.amount - rec.vatAmount,
-                    );
-                    const vat = round2(rec.vatAmount);
+                  {filteredInputVatRows.map((row) => {
+                    const base = round2(row.baseAmount);
+                    const vat = round2(row.vatAmount);
+                    const openJournal =
+                      row.voucher && onViewJournal
+                        ? () => onViewJournal(row.voucher!)
+                        : undefined;
+                    const openBill =
+                      row.record && onViewRecord
+                        ? () => onViewRecord(row.record!)
+                        : undefined;
+                    const handleOpen = openJournal || openBill;
                     return (
                       <tr
-                        key={rec.id}
-                        onClick={() => onViewRecord?.(rec)}
+                        key={row.id}
+                        onClick={handleOpen}
                         className={cn(
                           "hover:bg-sky-50/40",
-                          onViewRecord && "cursor-pointer",
+                          handleOpen && "cursor-pointer",
                         )}
                       >
                         <td className="whitespace-nowrap px-4 py-3 font-mono">
-                          {formatThaiDate(rec.entryDate)}
+                          <div>{formatThaiDate(row.entryDate)}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            งวด {row.yearMonth}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[10.5px] font-semibold",
+                              row.source === "journal"
+                                ? "border-sky-200 bg-sky-50 text-sky-800"
+                                : "border-slate-200 bg-slate-50 text-slate-700",
+                            )}
+                          >
+                            {row.source === "journal"
+                              ? "สมุดรายวันซื้อ UV"
+                              : "บิลค่าใช้จ่าย"}
+                          </Badge>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 font-mono font-bold text-foreground">
-                          {rec.taxInvoiceNo || "-"}
+                          {row.taxInvoiceNo || "-"}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 font-mono font-bold text-sky-700">
-                          {rec.documentNo}
+                          {row.documentNo}
                         </td>
                         <td className="px-3 py-3">
                           <div className="font-semibold text-foreground">
-                            {rec.vendorName || rec.title}
+                            {row.vendorName || "-"}
                           </div>
-                          {rec.vendorTaxId && (
+                          {row.vendorTaxId && (
                             <div className="font-mono text-[11px] text-muted-foreground">
-                              เลขผู้เสียภาษี: {rec.vendorTaxId}
+                              เลขผู้เสียภาษี: {row.vendorTaxId}
                             </div>
                           )}
                         </td>
                         <td className="px-3 py-3 text-[12px]">
-                          <span className="font-mono font-bold text-slate-700">
-                            {rec.categoryAccountCode}
-                          </span>{" "}
-                          <span>{rec.categoryName}</span>
+                          {row.categoryLabel}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right font-mono">
                           {formatBaht(base)}
