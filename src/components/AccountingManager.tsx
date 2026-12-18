@@ -990,12 +990,13 @@ export function AccountingManager({
     const prefix = voucher.documentNo.startsWith("OP")
       ? "OP"
       : voucher.journalType;
-    const isExpenseVoucher =
+    const isAutoVoucher =
       voucher.sourceType === "expense_purchase" ||
-      voucher.sourceType === "expense_payment";
+      voucher.sourceType === "expense_payment" ||
+      voucher.sourceType === "sales";
     setInitialJvDraft({
-      editId: isExpenseVoucher ? undefined : voucher.dbId,
-      overrideVoucherId: isExpenseVoucher ? voucher.id : undefined,
+      editId: isAutoVoucher ? undefined : voucher.dbId,
+      overrideVoucherId: isAutoVoucher ? voucher.id : undefined,
       editDocumentNo: voucher.documentNo,
       documentPrefix: prefix,
       entryDate: voucher.entryDate,

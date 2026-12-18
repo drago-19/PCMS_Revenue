@@ -825,7 +825,8 @@ export function JournalVoucherDetailDialog({
             )}
             {(voucher.sourceType === "manual" ||
               voucher.sourceType === "expense_purchase" ||
-              voucher.sourceType === "expense_payment") &&
+              voucher.sourceType === "expense_payment" ||
+              voucher.sourceType === "sales") &&
               onEdit && (
               <Button
                 type="button"

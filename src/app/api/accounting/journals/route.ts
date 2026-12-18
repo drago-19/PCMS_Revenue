@@ -55,7 +55,12 @@ export async function POST(request: Request) {
       const voucher = await saveExpenseVoucherOverride({
         overrideVoucherId,
         documentNo: String(body.documentNo || ""),
-        journalType: String(body.journalType || "UV") === "PV" ? "PV" : "UV",
+        journalType:
+          String(body.journalType || "UV") === "PV"
+            ? "PV"
+            : String(body.journalType || "UV") === "SV"
+              ? "SV"
+              : "UV",
         entryDate: String(body.entryDate || ""),
         taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
         contactName: String(body.contactName || ""),

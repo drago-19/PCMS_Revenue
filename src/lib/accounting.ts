@@ -567,10 +567,10 @@ export async function createManualJournalEntry(
 
 export interface SaveExpenseVoucherOverrideInput
   extends Omit<CreateManualJournalInput, "journalType" | "documentPrefix"> {
-  /** รหัสใบสำคัญอัตโนมัติของบิล: uv-<expenseId> หรือ pv-<expenseId> */
+  /** รหัสใบสำคัญอัตโนมัติ: uv-<expenseId> | pv-<expenseId> | sv-<yearMonth>-<channel> */
   overrideVoucherId: string;
   documentNo: string;
-  journalType: "UV" | "PV";
+  journalType: "UV" | "PV" | "SV";
 }
 
 /**
@@ -581,19 +581,26 @@ export async function saveExpenseVoucherOverride(
   input: SaveExpenseVoucherOverrideInput,
   db?: Queryable,
 ): Promise<JournalVoucher> {
-  const match = /^(uv|pv)-(\d+)$/.exec(input.overrideVoucherId || "");
-  if (!match) {
-    throw new Error("ไม่พบใบสำคัญต้นทางของบิล");
+  const overrideId = input.overrideVoucherId || "";
+  const expenseMatch = /^(uv|pv)-(\d+)$/.exec(overrideId);
+  const salesMatch = /^sv-[^-]+-.+$/.exec(overrideId);
+  if (!expenseMatch && !salesMatch) {
+    throw new Error("ไม่พบใบสำคัญต้นทาง");
   }
-  const expectedType = match[1] === "uv" ? "UV" : "PV";
+  const expectedType = expenseMatch
+    ? expenseMatch[1] === "uv"
+      ? "UV"
+      : "PV"
+    : "SV";
   if (input.journalType !== expectedType) {
     throw new Error("ประเภทสมุดรายวันไม่ตรงกับใบสำคัญ");
   }
   const documentNo = String(input.documentNo || "").trim().toUpperCase();
-  if (
-    !/^(UV|PV)\d{8,}$/.test(documentNo) ||
-    !documentNo.startsWith(expectedType)
-  ) {
+  const validDocNo =
+    expectedType === "SV"
+      ? /^SV\d{6}-[A-Z0-9]+$/.test(documentNo)
+      : /^(UV|PV)\d{8,}$/.test(documentNo);
+  if (!validDocNo || !documentNo.startsWith(expectedType)) {
     throw new Error("เลขที่เอกสารไม่ถูกต้อง");
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.entryDate)) {
@@ -1109,6 +1116,12 @@ export async function getAccountingOverview(
   }
 
   // 2. Auto-generated Sales Journal (SV) & Receipt Journal (RV) per platform per month
+  // ถ้ามีใบสำคัญที่แก้ไขเองเลขที่เอกสารเดียวกันแล้ว ให้ใช้ใบนั้นแทนใบอัตโนมัติ
+  const manualVoucherKeys = new Set(
+    journals
+      .filter((v) => v.status !== "void")
+      .map((v) => `${v.journalType}:${v.documentNo}`),
+  );
   for (const agg of salesAggs) {
     const grossRevenue = round2(agg.orderIncome + agg.compensationIncome);
     const payout = round2(agg.totalPayout);
@@ -1155,9 +1168,11 @@ export async function getAccountingOverview(
         });
       }
 
-      journals.push({
+      const svDocNo = `SV${ymCompact}-${chCode}`;
+      if (!manualVoucherKeys.has(`SV:${svDocNo}`))
+        journals.push({
         id: `sv-${agg.yearMonth}-${agg.channel}`,
-        documentNo: `SV${ymCompact}-${chCode}`,
+        documentNo: svDocNo,
         journalType: "SV",
         entryDate,
         yearMonth: agg.yearMonth,
@@ -1179,12 +1194,6 @@ export async function getAccountingOverview(
 
   // 3. Purchase Journal (UV) & Payment Journal (PV) from Expense Records (EXP...) entered by user
   // บิลค่าใช้จ่ายต้องลงสมุดรายวันและงบการเงินเสมอ (ไม่มีสวิตช์ปิดแล้ว)
-  // ถ้ามีใบสำคัญที่แก้ไขเองเลขที่เอกสารเดียวกันแล้ว ให้ใช้ใบนั้นแทนใบอัตโนมัติ
-  const manualVoucherKeys = new Set(
-    journals
-      .filter((v) => v.status !== "void")
-      .map((v) => `${v.journalType}:${v.documentNo}`),
-  );
   for (const exp of expenseRecords) {
     const expAccountCode =
       exp.categoryAccountCode.trim() &&
