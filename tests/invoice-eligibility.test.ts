@@ -156,7 +156,7 @@ test("ออกเลขครั้งแรก: เฉพาะบิลขา
   }, t);
 });
 
-test("เลขล็อก: อัปเดตข้อมูลออเดอร์เดิมแล้ว sync ซ้ำ → เลขเดิม · ออเดอร์ใหม่ (แม้เป็น TikTok วันก่อนหน้า) ต่อท้าย MAX+1 ของแพลตฟอร์มนั้น", async (t) => {
+test("ออเดอร์ใหม่ที่วันชำระก่อนหน้า → เรียงเข้าแหน่งตามวันชำระ (ใบที่ยังไม่พิมพ์)", async (t) => {
   await withTempSchema(async (c) => {
     await seed(c, [
       { id: "A", channel: "TikTok", paid: "2026-10-05" },
@@ -167,8 +167,8 @@ test("เลขล็อก: อัปเดตข้อมูลออเดอ
     await seed(c, [{ id: "C", channel: "TikTok", paid: "2026-10-01", importId: 2 }]);
     await syncMonthlyInvoiceRegistry(c, 2);
     assert.deepEqual(await registry(c), [
-      `A=TT${YM}/00001`,
-      `C=TT${YM}/00002`,
+      `C=TT${YM}/00001`,
+      `A=TT${YM}/00002`,
       `B=SP${YM}/00001`,
     ]);
   }, t);
@@ -185,8 +185,8 @@ test("คืนเงิน/ตีกลับภายหลัง → void เ
     await seed(c, [{ id: "N", channel: "Facebook", paid: "2026-10-03", importId: 2 }]);
     await syncMonthlyInvoiceRegistry(c, 2);
     assert.deepEqual(await registry(c), [
-      `A=TT${YM}/00001(void)`,
-      `B=TT${YM}/00002`,
+      `B=TT${YM}/00001`,
+      `A=TT${YM}/00002(void)`,
       `N=FB${YM}/00001`,
     ]);
     await c.query(`UPDATE transactions SET income = 100, payout = 90, import_id = 3 WHERE external_id = 'A'`);
@@ -197,11 +197,11 @@ test("คืนเงิน/ตีกลับภายหลัง → void เ
       `N=FB${YM}/00001`,
     ]);
     const actions = (await c.query(`SELECT action FROM invoice_registry_audit WHERE order_id = 'A' ORDER BY id`)).rows;
-    assert.deepEqual(actions.map((r) => r.action), ["assign", "void", "unvoid"]);
+    assert.deepEqual(actions.map((r) => r.action), ["assign", "void", "renumber", "unvoid", "renumber"]);
   }, t);
 });
 
-test("TikTok ที่ไฟล์ครบทีหลัง (link 2 → 0) ได้เลขต่อท้าย ไม่แทรกกลาง", async (t) => {
+test("TikTok ที่ไฟล์ครบทีหลัง (link 2 → 0) ได้เลขตามวันชำระ ไม่ถูกต่อท้าย", async (t) => {
   await withTempSchema(async (c) => {
     await seed(c, [
       { id: "X", channel: "TikTok", link: 2, paid: "2026-10-01" },
@@ -210,7 +210,30 @@ test("TikTok ที่ไฟล์ครบทีหลัง (link 2 → 0) ไ
     await syncMonthlyInvoiceRegistry(c);
     await c.query(`UPDATE transactions SET order_code = 'OC-X', product_detail = 'SKU · item × 1', import_id = 2 WHERE external_id = 'X'`);
     await syncMonthlyInvoiceRegistry(c, 2);
-    assert.deepEqual(await registry(c), [`Y=TT${YM}/00001`, `X=TT${YM}/00002`]);
+    assert.deepEqual(await registry(c), [`X=TT${YM}/00001`, `Y=TT${YM}/00002`]);
+  }, t);
+});
+
+test("ใบที่พิมพ์แล้วคงเลขเดิม · ใบที่ยังไม่พิมพ์เรียงต่อเนื่องตามวันชำระ", async (t) => {
+  await withTempSchema(async (c) => {
+    await seed(c, [
+      { id: "P", channel: "TikTok", paid: "2026-10-01" },
+      { id: "X", channel: "TikTok", paid: "2026-10-02" },
+      { id: "Y", channel: "TikTok", paid: "2026-10-03" },
+    ]);
+    await syncMonthlyInvoiceRegistry(c);
+    // พิมพ์ใบ P ไปแล้ว → เลข 00001 ล็อกห้ามขยับ
+    await c.query(`UPDATE invoice_registry SET printed_at = now() WHERE order_id = 'P'`);
+    // ไฟล์ออเดอร์วันก่อนหน้าเข้ามาทีหลัง
+    await seed(c, [{ id: "Z", channel: "TikTok", paid: "2026-10-01", importId: 2 }]);
+    await syncMonthlyInvoiceRegistry(c, 2);
+    // Z (10-01) แทรกก่อน X (10-02) และ Y (10-03) โดยเริ่มต่อจากเลขที่พิมพ์แล้ว (00001)
+    assert.deepEqual(await registry(c), [
+      `P=TT${YM}/00001`,
+      `Z=TT${YM}/00002`,
+      `X=TT${YM}/00003`,
+      `Y=TT${YM}/00004`,
+    ]);
   }, t);
 });
 
@@ -605,13 +628,13 @@ test("End-to-End importWorkbook: นำเข้าไฟล์ Excel จริ�
       const impSettlement2 = await importWorkbook({ filename: "settlement_2.xlsx", buffer: settlement2 });
 
       // พิสูจน์:
-      // 1) ใบเดิม SP_B ยังเป็น SEQ/SHOPEE/2610/00001 และ TT_A ยังเป็น SEQ/2610/00001 ห้ามเลื่อนเด็ดขาด!
-      // 2) ใบใหม่ TT_NEW (แม้วันที่ 2026-10-01 และเป็น TikTok) ต้องได้เลขต่อท้ายของ TikTok คือ SEQ/2610/00002!
-      assert.equal(await getInvoiceNo("261006SP0001"), `SP${YM}/00001`, "ใบกำกับเดิม SP_B ต้องไม่ถูกแทรกจนเลขเปลี่ยน");
-      assert.equal(await getInvoiceNo("580000000000000001"), `TT${YM}/00001`, "ใบกำกับเดิม TT_A ต้องใช้เลขเดิม");
-      assert.equal(await getInvoiceNo("580000000000000002"), `TT${YM}/00002`, "ใบกำกับใหม่ TT_NEW ต้องรันต่อท้าย MAX+1 ของ TikTok");
+      // 1) SP_B ยังเป็น SP2610/00001 (ช่องทาง Shopee แยกชุดเลข)
+      // 2) ใบที่ยังไม่พิมพ์ของ TikTok เรียงตามวันชำระ: TT_NEW (10-01) = 00001, TT_A (10-05) = 00002
+      assert.equal(await getInvoiceNo("261006SP0001"), `SP${YM}/00001`, "ชุดเลข Shopee ต้องไม่ปนกับ TikTok");
+      assert.equal(await getInvoiceNo("580000000000000002"), `TT${YM}/00001`, "TT_NEW (วันชำระก่อนหน้า) ต้องเรียงเข้าแหน่งตามวันชำระ");
+      assert.equal(await getInvoiceNo("580000000000000001"), `TT${YM}/00002`, "TT_A ต้องเลื่อนตามลำดับวันชำระ (ยังไม่พิมพ์)");
 
-      // ตรวจสอบ audit trail ของใบเดิม TT_A ว่าไม่มีการถูก void แล้ว unvoid ตอนอัปเดต Settlement ซ้ำ
+      // ตรวจสอบ audit trail ของ TT_A: assign ครั้งแรก แล้ว renumber ตอนเรียงใหม่ (ไม่ void/unvoid)
       const clAudit = await pool.connect();
       try {
         const auditRows = await clAudit.query(
@@ -619,7 +642,7 @@ test("End-to-End importWorkbook: นำเข้าไฟล์ Excel จริ�
         );
         assert.deepEqual(
           auditRows.rows.map((r) => r.action),
-          ["assign"],
+          ["assign", "renumber"],
           "การอัปเดตไฟล์ Settlement ของออเดอร์เดิมต้องไม่ทำให้เกิด void/unvoid ชั่วคราว",
         );
       } finally {
@@ -636,8 +659,8 @@ test("End-to-End importWorkbook: นำเข้าไฟล์ Excel จริ�
         );
         assert.deepEqual(
           voidAudit.rows.map((r) => r.action),
-          ["assign", "void"],
-          "การลบไฟล์นำเข้าต้องบันทึก audit 'void'",
+          ["assign", "void", "renumber"],
+          "การลบไฟล์นำเข้าต้องบันทึก audit 'void' และเรียงเลขที่ยังไม่พิมพ์ใหม่",
         );
       } finally {
         clVoid.release();

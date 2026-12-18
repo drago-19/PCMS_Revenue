@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * จัดเรียงเลขใบกำกับฯ ของทั้งเดือนใหม่ตามเวลาที่ชำระคำสั่งซื้อ
- * ปฏิเสธถ้ามีใบไหนถูกพิมพ์แล้ว (409) — เลขที่ขึ้นกระดาษแล้วเลื่อนไม่ได้
+ * ใบที่พิมพ์แล้วคงเลขเดิม · ใบที่ยังไม่พิมพ์เรียงใหม่ต่อจากเลขสูงสุดที่พิมพ์แล้ว
  */
 export async function POST(request: Request) {
   const auth = requireAdmin(request);
@@ -46,30 +46,17 @@ export async function POST(request: Request) {
     renumberInvoiceMonth(month),
   );
 
-  if (!result.ok) {
-    await recordAuditLog({
-      actor: auth.session.sub,
-      action: "invoices.renumber_month",
-      ipAddress: auth.ip,
-      outcome: "blocked",
-      details: { month: month.key, reason: result.reason, printedCount: result.printedCount },
-      requestId: auth.requestId,
-    });
-    return Response.json(
-      {
-        error: `เดือนนี้มีใบที่พิมพ์แล้ว ${result.printedCount} ใบ จึงจัดเรียงเลขใหม่ไม่ได้`,
-        requestId: auth.requestId,
-      },
-      { status: 409, headers: { "x-request-id": auth.requestId } },
-    );
-  }
-
   await recordAuditLog({
     actor: auth.session.sub,
     action: "invoices.renumber_month",
     ipAddress: auth.ip,
     outcome: "success",
-    details: { month: month.key, renumbered: result.renumbered, voided: result.voided },
+    details: {
+      month: month.key,
+      renumbered: result.renumbered,
+      voided: result.voided,
+      skippedPrinted: result.skippedPrinted,
+    },
     requestId: auth.requestId,
   });
   return Response.json(
@@ -78,6 +65,7 @@ export async function POST(request: Request) {
       month: month.key,
       renumbered: result.renumbered,
       voided: result.voided,
+      skippedPrinted: result.skippedPrinted,
       requestId: auth.requestId,
     },
     { headers: { "x-request-id": auth.requestId } },

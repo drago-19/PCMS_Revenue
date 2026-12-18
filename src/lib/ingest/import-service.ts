@@ -18,6 +18,10 @@ import {
   BILLABLE_COMPENSATION_SQL,
   INVOICE_ELIGIBLE_SQL,
 } from "../invoice-eligibility";
+import {
+  INVOICE_CHANNEL_PREFIXES,
+  renumberUnprintedInvoices,
+} from "../invoice-registry";
 import { round2 } from "../format";
 import {
   getReportTotal,
@@ -1760,12 +1764,12 @@ export async function reconcileAndSyncThreeFiles(
 }
 
 /**
- * ทะเบียนเลขที่ใบกำกับภาษี — เลขที่ออกแล้ว "ล็อก" ห้ามเปลี่ยน (อ้างอิงทางภาษี)
- * - ออเดอร์เดิมที่มีเลขแล้ว → ใช้เลขเดิมเสมอ (แม้ข้อมูลถูกอัปเดต)
- * - ออเดอร์ใหม่ที่เข้าเงื่อนไขบิลขายปกติ (INVOICE_ELIGIBLE_SQL) → seq = MAX(seq ของเดือน) + 1
- *   (ภายในการนำเข้าครั้งเดียวกัน เรียง TikTok → Shopee → Facebook แล้วตามวันที่)
+ * ทะเบียนเลขที่ใบกำกับภาษี — เลขที่พิมพ์แล้ว (printed_at) "ล็อก" ห้ามเปลี่ยน (อ้างอิงทางภาษี)
+ * - ออเดอร์เดิมที่มีเลขแล้ว → ใช้เลขเดิมก่อน แล้วจัดเรียงใหม่เฉพาะใบที่ยังไม่พิมพ์ตามวันชำระ
+ * - ออเดอร์ใหม่ที่เข้าเงื่อนไขบิลขายปกติ (INVOICE_ELIGIBLE_SQL) → ได้เลขของเดือนตามวันชำระ
+ *   (ท้ายฟังก์ชันนี้จัดเรียงเลขทุกใบที่ยังไม่พิมพ์ใหม่ให้ต่อเนื่องตามวันชำระ ไม่ว่าไฟล์จะมาถึงช้าแค่ไหน)
  * - ออเดอร์ที่มีเลขแล้วแต่ไม่เข้าเงื่อนไขแล้ว (คืนเงิน/ตีกลับ/ยกเลิก) → status = 'void' (ไม่ลบ ไม่นำเลขกลับมาใช้)
- * - void แล้วกลับมาเข้าเงื่อนไข → active ด้วยเลขเดิม
+ * - void แล้วกลับมาเข้าเงื่อนไข → active ด้วยเลขของวันชำระ
  * ทุกการเปลี่ยนแปลงบันทึกลง invoice_registry_audit (append-only)
  *
  * importId ระบุ → ทำงานเฉพาะออเดอร์ที่ไฟล์นี้แตะ (กันสแกนทั้งตาราง) · ไม่ระบุ → ทั้งระบบ (ใช้กับสคริปต์ backfill)
@@ -1806,15 +1810,7 @@ export async function syncMonthlyInvoiceRegistry(
          SELECT r.order_id FROM invoice_registry r WHERE $1::int IS NULL
        )`;
   // ผู้ใช้เลือก 28 พ.ย. 2026: ชุดเลขยึด "เดือนที่ออกเลข" + รหัสช่องทาง (TT/SP/FB/LZ/LN/OT)
-  // ส่งเป็นค่าคงที่เข้าไปในคิวรี — ไม่เรียก getDocumentSettings ในนี้ เพราะจะไปทับ settings ในหน่วยความจำของเทสต์
-  const channelPrefixes: Record<string, string> = {
-    TikTok: "TT",
-    Shopee: "SP",
-    Facebook: "FB",
-    Lazada: "LZ",
-    LINE: "LN",
-    Other: "OT",
-  };
+  // ค่าคงที่จาก ../invoice-registry — ไม่เรียก getDocumentSettings ในนี้ เพราะจะไปทับ settings ในหน่วยความจำของเทสต์
   const params = [scoped ? importId : null];
 
   // กันการนำเข้าพร้อมกันออกเลขชนกัน (ล็อกต่อ schema/บริษัท จนจบ transaction)
@@ -1924,9 +1920,33 @@ export async function syncMonthlyInvoiceRegistry(
      )
      INSERT INTO invoice_registry_audit (order_id, invoice_no, action, import_id)
      SELECT order_id, invoice_no, 'assign', $1::int FROM ins`,
-    [...params, JSON.stringify(channelPrefixes)],
+    [...params, JSON.stringify(INVOICE_CHANNEL_PREFIXES)],
     client,
   );
+
+  // 4) จัดเรียงเลขทุกใบที่ยังไม่พิมพ์ของเดือนที่ถูกแตะใหม่ตามวันชำระ — บิลที่ได้เลขทีหลัง
+  //    (ไฟล์มาช้า/จับคู่ทีหลัง) จะไม่ถูกต่อท้ายเดือนถัดจากใบของวันอื่น · ใบที่พิมพ์แล้วคงเลขเดิม
+  const affectedYymm = await query<{ yymm: string }>(
+    `WITH ${candidatesSql}
+     SELECT DISTINCT r.yymm FROM invoice_registry r
+     JOIN cand c ON c.external_id = r.order_id
+     WHERE r.yymm IS NOT NULL
+     UNION
+     SELECT DISTINCT
+       SUBSTRING(COALESCE(NULLIF(t.paid_date, ''), NULLIF(t.created_date, '')) FROM 3 FOR 2)
+       || SUBSTRING(COALESCE(NULLIF(t.paid_date, ''), NULLIF(t.created_date, '')) FROM 6 FOR 2)
+     FROM cand c
+     JOIN transactions t ON t.external_id = c.external_id
+       AND (t.is_order = 1 OR ${BILLABLE_COMPENSATION_SQL})
+     WHERE COALESCE(NULLIF(t.paid_date, ''), NULLIF(t.created_date, '')) ~ '^[0-9]{4}-[0-9]{2}'`,
+    params,
+    client,
+  );
+  for (const row of affectedYymm) {
+    if (row.yymm) {
+      await renumberUnprintedInvoices(client, row.yymm, scoped ? importId : undefined);
+    }
+  }
 }
 
 export async function refreshSummaryTables(

@@ -46,6 +46,7 @@ export function RenumberInvoiceMonthButton() {
       const payload = (await response.json()) as {
         error?: string;
         renumbered?: number;
+        skippedPrinted?: number;
       };
       if (!response.ok) {
         const msg = payload.error ?? "จัดเรียงเลขไม่สำเร็จ";
@@ -55,7 +56,10 @@ export function RenumberInvoiceMonthButton() {
       }
       setOpen(false);
       toast.success(
-        `จัดเรียงเลขเดือน ${month} ใหม่แล้ว ${payload.renumbered ?? 0} ใบ`,
+        `จัดเรียงเลขเดือน ${month} ใหม่แล้ว ${payload.renumbered ?? 0} ใบ` +
+          (payload.skippedPrinted
+            ? ` · ใบที่พิมพ์แล้ว ${payload.skippedPrinted} ใบคงเลขเดิม`
+            : ""),
       );
       router.refresh();
     } catch {
@@ -81,8 +85,9 @@ export function RenumberInvoiceMonthButton() {
           <DialogTitle>จัดเรียงเลขใบกำกับฯ ใหม่ทั้งเดือน</DialogTitle>
           <DialogDescription>
             เรียงเลขใหม่ 1, 2, 3 … ตาม <strong>เวลาที่ชำระคำสั่งซื้อ</strong>{" "}
-            (วันที่เดียวกับที่พิมพ์บนบิล) ทำได้เฉพาะเดือนที่ยังไม่มีใบไหนถูกพิมพ์
-            เพราะเลขที่ขึ้นกระดาษไปแล้วเลื่อนไม่ได้ ใบที่ถูกยกเลิกจะได้เลขต่อท้าย
+            (วันที่เดียวกับที่พิมพ์บนบิล) เฉพาะใบที่ยังไม่พิมพ์
+            ส่วนใบที่พิมพ์แล้วจะคงเลขเดิมไว้เพราะเลขที่ขึ้นกระดาษไปแล้วเลื่อนไม่ได้
+            ใบที่ถูกยกเลิกจะได้เลขต่อท้าย
           </DialogDescription>
         </DialogHeader>
 

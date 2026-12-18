@@ -15,6 +15,7 @@ import {
   PENDING_TIKTOK_BILL_SQL,
   isCompensationTransactionType,
 } from "./invoice-eligibility";
+import { renumberUnprintedInvoices } from "./invoice-registry";
 import { getDocumentSettings } from "./settings";
 import {
   readInputSheets,
@@ -1666,6 +1667,12 @@ export async function deleteImport(id: number, db?: Queryable): Promise<boolean>
       );
     }
 
+    await renumberMonthsForOrders(
+      target,
+      affectedOrderIds.length > 0 ? affectedOrderIds : null,
+      id,
+    );
+
     clearDailyBatchesCache();
     return true;
   };
@@ -1701,6 +1708,7 @@ export async function deleteAllImports(db?: Queryable): Promise<number> {
       [],
       target,
     );
+    await renumberMonthsForOrders(target, null);
     clearDailyBatchesCache();
     return deleted.length;
   };
@@ -1933,6 +1941,10 @@ export async function deleteImportsForMonth(
       [affectedOrderIds.length > 0 ? affectedOrderIds : null],
       client,
     );
+    await renumberMonthsForOrders(
+      client,
+      affectedOrderIds.length > 0 ? affectedOrderIds : null,
+    );
   });
 
   return { files: files.length, deleted: ids, remaining: 0 };
@@ -1951,126 +1963,42 @@ export async function markInvoicesPrinted(orderIds: string[]): Promise<number> {
   return rows.length;
 }
 
-export type MonthRenumberResult =
-  | { ok: true; renumbered: number; voided: number }
-  | { ok: false; reason: "printed"; printedCount: number };
+/** จัดเรียงเลข месяцаสําหรับใบที่ยังไม่พิมพ์ของเดือนที่มีออเดอร์ אלו (null = ทุกเดือน) */
+async function renumberMonthsForOrders(
+  client: Queryable,
+  orderIds: string[] | null,
+  importId?: number,
+): Promise<void> {
+  const rows = await query<{ yymm: string }>(
+    `SELECT DISTINCT yymm FROM invoice_registry
+      WHERE yymm IS NOT NULL
+        AND ($1::text[] IS NULL OR order_id = ANY($1::text[]))`,
+    [orderIds && orderIds.length > 0 ? orderIds : null],
+    client,
+  );
+  for (const row of rows) {
+    if (row.yymm) await renumberUnprintedInvoices(client, row.yymm, importId);
+  }
+}
+
+export type MonthRenumberResult = {
+  ok: true;
+  renumbered: number;
+  voided: number;
+  skippedPrinted: number;
+};
 
 /**
  * จัดเรียงเลขใบกำกับฯ ของทั้งเดือนใหม่ตาม "เวลาที่ชำระคำสั่งซื้อ" (paid_date)
- * ทำได้เฉพาะเดือนที่ยังไม่มีใบไหนถูกพิมพ์ — เลขที่ขึ้นกระดาษแล้วเลื่อนไม่ได้
- *
- * ใน transaction เดียว: พักเลขเดิมทุกใบเป็น 'TMP/<order_id>' ก่อน เพราะ invoice_no เป็น UNIQUE
- * การสลับเลขกันตรง ๆ ระหว่างแถวจะชนกันกลางทาง · ใบที่ void อยู่แล้วได้เลขต่อท้าย ไม่ปนกับใบใช้งาน
+ * ใบที่พิมพ์แล้วคงเลขเดิม · ใบที่ยังไม่พิมพ์เรียงใหม่ต่อจากเลขสูงสุดที่พิมพ์แล้ว (ดู renumberUnprintedInvoices)
  */
 export async function renumberInvoiceMonth(
   month: ImportMonth,
 ): Promise<MonthRenumberResult> {
   const yymm = invoiceYymm(month);
   return withTransaction(async (client) => {
-    const printed = await queryOne<{ c: string | number }>(
-      `SELECT COUNT(*) AS c FROM invoice_registry
-        WHERE yymm = $1 AND printed_at IS NOT NULL`,
-      [yymm],
-      client,
-    );
-    const printedCount = Number(printed?.c ?? 0);
-    if (printedCount > 0) {
-      return { ok: false as const, reason: "printed" as const, printedCount };
-    }
-
-    // ล็อกแถวของเดือนนี้กันการนำเข้าแทรกกลางคัน + เก็บเลขเดิมไว้คู่กับเลขใหม่
-    await query("SELECT 1 FROM invoice_registry WHERE yymm = $1 FOR UPDATE", [yymm], client);
-    // แยกเป็นคำสั่งละครั้ง: pg ไม่รับหลาย statement ในคำสั่งเดียวเมื่อมีพารามิเตอร์ ($1)
-    await query(
-      "CREATE TEMP TABLE IF NOT EXISTS _renumber_before (order_id TEXT PRIMARY KEY, invoice_no TEXT) ON COMMIT DROP",
-      [],
-      client,
-    );
-    await query("DELETE FROM _renumber_before", [], client);
-    await query(
-      `INSERT INTO _renumber_before (order_id, invoice_no)
-       SELECT order_id, invoice_no FROM invoice_registry WHERE yymm = $1 AND seq IS NOT NULL`,
-      [yymm],
-      client,
-    );
-    await query(
-      // พักทั้งเลขและ seq เป็นค่าลบชั่วคราว: seq มี unique (yymm, channel, seq)
-      // ถ้าพักแค่ invoice_no เลขใหม่จะชนกับ seq เดิมของใบที่ void ยังถืออยู่ (264..)
-      `UPDATE invoice_registry
-          SET seq = -seq - 1,
-              invoice_no = 'TMP/' || order_id
-        WHERE yymm = $1 AND seq IS NOT NULL`,
-      [yymm],
-      client,
-    );
-
-    // จัดเรียงเลขใหม่ต้องได้รูปแบบเดียวกับตอนออกเลข (รหัสช่องทาง TT/SP/FB/LZ/LN/OT + เดือนที่ออก)
-    const renumberPrefixes: Record<string, string> = {
-      TikTok: "TT",
-      Shopee: "SP",
-      Facebook: "FB",
-      Lazada: "LZ",
-      LINE: "LN",
-      Other: "OT",
-    };
-
-    const updated = await query<{ order_id: string; invoice_no: string }>(
-      `WITH ranked AS (
-         SELECT r.order_id,
-                COALESCE(NULLIF(r.channel, ''), 'TikTok') AS channel,
-                r.status,
-                COALESCE(NULLIF(t.paid_date, ''), NULLIF(t.created_date, '')) AS sort_date
-           FROM invoice_registry r
-           LEFT JOIN transactions t
-             ON t.external_id = r.order_id AND t.is_order = 1
-          WHERE r.yymm = $1 AND r.seq IS NOT NULL
-       ),
-       ordered AS (
-         SELECT order_id, channel,
-                ROW_NUMBER() OVER (
-                  PARTITION BY channel
-                  ORDER BY (status = 'void'), sort_date ASC NULLS LAST, order_id ASC
-                ) AS new_seq
-           FROM ranked
-       )
-       UPDATE invoice_registry r
-          SET seq = o.new_seq,
-              invoice_no = COALESCE(
-                NULLIF($2::jsonb ->> o.channel, ''),
-                'TT'
-              ) || r.yymm || '/' || LPAD(o.new_seq::text, GREATEST(5, LENGTH(o.new_seq::text)), '0')
-         FROM ordered o
-        WHERE r.order_id = o.order_id
-       RETURNING r.order_id, r.invoice_no`,
-      [yymm, JSON.stringify(renumberPrefixes)],
-      client,
-    );
-
-    const voided = await queryOne<{ c: string | number }>(
-      `SELECT COUNT(*) AS c FROM invoice_registry
-        WHERE yymm = $1 AND seq IS NOT NULL AND status = 'void'`,
-      [yymm],
-      client,
-    );
-
-    if (updated.length > 0) {
-      await query(
-        `INSERT INTO invoice_registry_audit (order_id, invoice_no, previous_invoice_no, action, reason)
-         SELECT r.order_id, r.invoice_no, b.invoice_no, 'renumber',
-                'จัดเรียงเลขใหม่ทั้งเดือนตามเวลาที่ชำระคำสั่งซื้อ'
-           FROM invoice_registry r
-           JOIN _renumber_before b USING (order_id)
-          WHERE r.yymm = $1 AND r.seq IS NOT NULL`,
-        [yymm],
-        client,
-      );
-    }
-
-    return {
-      ok: true as const,
-      renumbered: updated.length,
-      voided: Number(voided?.c ?? 0),
-    };
+    const result = await renumberUnprintedInvoices(client, yymm);
+    return { ok: true as const, ...result };
   });
 }
 
