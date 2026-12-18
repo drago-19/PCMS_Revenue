@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownRightIcon,
   ArrowUpRightIcon,
-  CheckCircle2Icon,
   DownloadIcon,
   EyeIcon,
   FileSpreadsheetIcon,
@@ -645,24 +644,6 @@ export function AccountingVatTab({
       {/* Main Content Card */}
       {subView === "pp30_summary" ? (
         <Card className="overflow-hidden border-border">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3 text-[12.5px]">
-            <div>
-              <span className="font-bold text-foreground">
-                ตารางสรุปการคำนวณภาษีมูลค่าเพิ่มรายเดือน (แบบ ภ.พ.30)
-              </span>
-              <span className="ml-2 text-muted-foreground">
-                (คำนวณภาษีขาย 7% จากยอดขายรวมภาษีแพลตฟอร์ม หักด้วยภาษีซื้อจากสมุดรายวันซื้อ (UV) และบิลค่าใช้จ่าย — เลือกเดือนที่ใช้ภาษีได้จากช่องด้านบน)
-              </span>
-            </div>
-            <Badge
-              variant="outline"
-              className="border-emerald-200 bg-emerald-50 font-semibold text-emerald-800"
-            >
-              <CheckCircle2Icon className="mr-1 size-3.5" />
-              พร้อมปิดบัญชีเข้า 27115 เจ้าหนี้กรมสรรพากร
-            </Badge>
-          </div>
-
           <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full min-w-[880px] border-collapse text-left text-[12.5px] print:min-w-0">
               <thead className="bg-sky-700 text-white">
