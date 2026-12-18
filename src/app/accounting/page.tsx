@@ -4,7 +4,6 @@ import {
 } from "@/components/AccountingManager";
 import type { ReportSubTab } from "@/components/AccountingReportsTab";
 import type { VatReportSubView } from "@/components/AccountingVatTab";
-import { PageHeader } from "@/components/PageHeader";
 import type { JournalBookType } from "@/lib/accounting-types";
 import { getAccountingOverview } from "@/lib/accounting";
 import { getExpensesOverview } from "@/lib/expenses";
@@ -100,12 +99,6 @@ export default async function AccountingPage({
 
   return (
     <div className="flex flex-col gap-[14px]">
-      <PageHeader
-        eyebrow="ระบบบริหารบัญชีครบวงจร"
-        title="บริหารบัญชี · บัญชีแยกประเภท สมุดรายวัน งบการเงิน และรายจ่าย"
-        description="ผังบัญชีมาตรฐาน 5 หมวดหลัก สมุดรายวัน 5 เล่ม งบทดลอง งบกำไรขาดทุน งบแสดงฐานะการเงิน และบันทึกบิลรายจ่าย พร้อมเชื่อมยอดขายแพลตฟอร์มอัตโนมัติในหน้าเดียว"
-      />
-
       <AccountingManager
         initialData={data}
         expensesData={expensesData}
