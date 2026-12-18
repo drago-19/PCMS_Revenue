@@ -1102,12 +1102,12 @@ export function AccountingManager({
       <div className="no-print grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         <Card className="flex flex-col justify-between gap-1 border-sky-200/70 bg-gradient-to-br from-sky-50/70 to-card p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11.5px] font-semibold text-sky-900">
+            <span className="text-[11.5px] font-semibold whitespace-nowrap text-sky-900">
               1. สินทรัพย์
             </span>
             <Badge
               variant="outline"
-              className="border-sky-200 bg-white font-mono text-[10.5px] text-sky-700"
+              className="shrink-0 border-sky-200 bg-white px-1.5 font-mono text-[10px] text-sky-700"
             >
               {initialData.categoryCounts.asset} บัญชี
             </Badge>
@@ -1122,12 +1122,12 @@ export function AccountingManager({
 
         <Card className="flex flex-col justify-between gap-1 border-amber-200/70 bg-gradient-to-br from-amber-50/60 to-card p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11.5px] font-semibold text-amber-900">
+            <span className="text-[11.5px] font-semibold whitespace-nowrap text-amber-900">
               2. หนี้สิน
             </span>
             <Badge
               variant="outline"
-              className="border-amber-200 bg-white font-mono text-[10.5px] text-amber-800"
+              className="shrink-0 border-amber-200 bg-white px-1.5 font-mono text-[10px] text-amber-800"
             >
               {initialData.categoryCounts.liability} บัญชี
             </Badge>
@@ -1135,19 +1135,19 @@ export function AccountingManager({
           <div className="font-mono text-[16px] font-bold text-amber-950 sm:text-[18px]">
             ฿{formatBaht(initialData.summary.totalLiabilities)}
           </div>
-          <div className="text-[11px] text-muted-foreground">
-            เจ้าหนี้การค้า ภาษีขาย หัก ณ ที่จ่าย
+          <div className="text-[11px] whitespace-pre-line text-muted-foreground">
+            {"เจ้าหนี้การค้า ภาษีขาย\nหัก ณ ที่จ่าย"}
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-1 border-purple-200/70 bg-gradient-to-br from-purple-50/60 to-card p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11.5px] font-semibold text-purple-900">
-              3. ส่วนของผู้ถือหุ้น
+            <span className="text-[11.5px] font-semibold whitespace-nowrap text-purple-900">
+              3. ส่วนผู้ถือหุ้น
             </span>
             <Badge
               variant="outline"
-              className="border-purple-200 bg-white font-mono text-[10.5px] text-purple-700"
+              className="shrink-0 border-purple-200 bg-white px-1.5 font-mono text-[10px] text-purple-700"
             >
               {initialData.categoryCounts.equity} บัญชี
             </Badge>
@@ -1162,12 +1162,12 @@ export function AccountingManager({
 
         <Card className="flex flex-col justify-between gap-1 border-emerald-200/70 bg-gradient-to-br from-emerald-50/60 to-card p-3.5">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11.5px] font-semibold text-emerald-900">
+            <span className="text-[11.5px] font-semibold whitespace-nowrap text-emerald-900">
               4. รายได้รวม
             </span>
             <Badge
               variant="outline"
-              className="border-emerald-200 bg-white font-mono text-[10.5px] text-emerald-700"
+              className="shrink-0 border-emerald-200 bg-white px-1.5 font-mono text-[10px] text-emerald-700"
             >
               {initialData.categoryCounts.revenue} บัญชี
             </Badge>
@@ -1175,19 +1175,19 @@ export function AccountingManager({
           <div className="font-mono text-[16px] font-bold text-emerald-950 sm:text-[18px]">
             ฿{formatBaht(initialData.summary.totalRevenue)}
           </div>
-          <div className="text-[11px] text-muted-foreground">
-            ยอดขายทุกแพลตฟอร์ม + เงินชดเชย
+          <div className="text-[11px] whitespace-pre-line text-muted-foreground">
+            {"ยอดขายทุกแพลตฟอร์ม\n+ เงินชดเชย"}
           </div>
         </Card>
 
         <Card className="col-span-2 flex flex-col justify-between gap-1 border-rose-200/70 bg-gradient-to-br from-rose-50/60 to-card p-3.5 sm:col-span-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[11.5px] font-semibold text-rose-900">
+            <span className="text-[11.5px] font-semibold whitespace-nowrap text-rose-900">
               5. ค่าใช้จ่าย
             </span>
             <Badge
               variant="outline"
-              className="border-rose-200 bg-white font-mono text-[10.5px] text-rose-700"
+              className="shrink-0 border-rose-200 bg-white px-1.5 font-mono text-[10px] text-rose-700"
             >
               {initialData.categoryCounts.expense} บัญชี
             </Badge>
@@ -1195,8 +1195,8 @@ export function AccountingManager({
           <div className="font-mono text-[16px] font-bold text-rose-950 sm:text-[18px]">
             ฿{formatBaht(initialData.summary.totalExpense)}
           </div>
-          <div className="text-[11px] text-muted-foreground">
-            ค่าธรรมเนียมแพลตฟอร์ม + บิลรายจ่าย
+          <div className="text-[11px] whitespace-pre-line text-muted-foreground">
+            {"ค่าธรรมเนียมแพลตฟอร์ม\n+ บิลรายจ่าย"}
           </div>
         </Card>
       </div>
@@ -1330,12 +1330,12 @@ export function AccountingManager({
               onValueChange={(v) =>
                 setCategoryFilter(v as AccountCategoryFilter)
               }
-              gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+              gridClassName="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6"
               options={[
-                { value: "all", label: "หมวดหมู่ทั้งหมด", count: initialData.categoryCounts.all },
+                { value: "all", label: "ทั้งหมด", description: "หมวดหมู่ทั้งหมด", count: initialData.categoryCounts.all },
                 { value: "asset", label: "1. สินทรัพย์", count: initialData.categoryCounts.asset },
                 { value: "liability", label: "2. หนี้สิน", count: initialData.categoryCounts.liability },
-                { value: "equity", label: "3. ส่วนของผู้ถือหุ้น", count: initialData.categoryCounts.equity },
+                { value: "equity", label: "3. ส่วนผู้ถือหุ้น", description: "3. ส่วนของผู้ถือหุ้น", count: initialData.categoryCounts.equity },
                 { value: "revenue", label: "4. รายได้", count: initialData.categoryCounts.revenue },
                 { value: "expense", label: "5. ค่าใช้จ่าย", count: initialData.categoryCounts.expense },
               ]}
@@ -1355,12 +1355,12 @@ export function AccountingManager({
               }
               gridClassName="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6"
               options={[
-                { value: "all", label: "สมุดรายวันทั้งหมด", count: initialData.journalCounts.all },
-                { value: "JV", label: "สมุดรายวันทั่วไป", count: initialData.journalCounts.JV },
-                { value: "UV", label: "สมุดรายวันซื้อ", count: initialData.journalCounts.UV },
-                { value: "SV", label: "สมุดรายวันขาย", count: initialData.journalCounts.SV },
-                { value: "PV", label: "สมุดรายวันจ่าย", count: initialData.journalCounts.PV },
-                { value: "RV", label: "สมุดรายวันรับ", count: initialData.journalCounts.RV },
+                { value: "all", label: "ทั้งหมด", description: "สมุดรายวันทั้งหมด", count: initialData.journalCounts.all },
+                { value: "JV", label: "ทั่วไป (JV)", description: "สมุดรายวันทั่วไป", count: initialData.journalCounts.JV },
+                { value: "UV", label: "ซื้อ (UV)", description: "สมุดรายวันซื้อ", count: initialData.journalCounts.UV },
+                { value: "SV", label: "ขาย (SV)", description: "สมุดรายวันขาย", count: initialData.journalCounts.SV },
+                { value: "PV", label: "จ่าย (PV)", description: "สมุดรายวันจ่าย", count: initialData.journalCounts.PV },
+                { value: "RV", label: "รับ (RV)", description: "สมุดรายวันรับ", count: initialData.journalCounts.RV },
               ]}
             />
           </div>

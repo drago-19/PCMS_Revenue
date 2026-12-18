@@ -443,36 +443,36 @@ export function AccountingVatTab({
       {/* Top 3 KPI Summary Cards */}
       <div className="no-print grid grid-cols-1 gap-3 md:grid-cols-3">
         <Card className="flex flex-col justify-between gap-1.5 border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-amber-900">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold whitespace-nowrap text-amber-900">
               <ArrowUpRightIcon className="size-4 text-amber-700" />
-              1. ภาษีขายรวม 7%
+              ภาษีขายรวม 7%
             </span>
             <Badge
               variant="outline"
-              className="border-amber-200 bg-white font-mono text-[11px] font-semibold text-amber-800"
+              className="shrink-0 border-amber-200 bg-white font-mono text-[10.5px] font-semibold text-amber-800"
             >
-              27111 · {outputVatRows.length} งวดช่องทาง
+              27111 · {outputVatRows.length} งวด
             </Badge>
           </div>
           <div className="font-mono text-[20px] font-extrabold text-amber-950">
             ฿{formatBaht(totals.totalOutputVat)}
           </div>
-          <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
-            <span>ฐานภาษีขายก่อนภาษี: ฿{formatBaht(totals.totalOutputBase)}</span>
-            <span className="font-mono">รวมภาษี ฿{formatBaht(totals.totalOutputGross)}</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11.5px] text-muted-foreground">
+            <span className="whitespace-nowrap">ฐานภาษีขายก่อนภาษี: ฿{formatBaht(totals.totalOutputBase)}</span>
+            <span className="font-mono whitespace-nowrap">รวมภาษี ฿{formatBaht(totals.totalOutputGross)}</span>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-1.5 border-sky-200/80 bg-gradient-to-br from-sky-50/70 to-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-sky-900">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold whitespace-nowrap text-sky-900">
               <ArrowDownRightIcon className="size-4 text-sky-700" />
-              2. ภาษีซื้อรวม 7%
+              ภาษีซื้อรวม 7%
             </span>
             <Badge
               variant="outline"
-              className="border-sky-200 bg-white font-mono text-[11px] font-semibold text-sky-800"
+              className="shrink-0 border-sky-200 bg-white font-mono text-[10.5px] font-semibold text-sky-800"
             >
               17111 · {inputVatRows.length} รายการ
             </Badge>
@@ -480,9 +480,9 @@ export function AccountingVatTab({
           <div className="font-mono text-[20px] font-extrabold text-sky-950">
             ฿{formatBaht(totals.totalInputVat)}
           </div>
-          <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
-            <span>ฐานภาษีซื้อก่อนภาษี: ฿{formatBaht(totals.totalInputBase)}</span>
-            <span className="font-mono">บิลรายจ่ายที่มีใบกำกับภาษี</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11.5px] text-muted-foreground">
+            <span className="whitespace-nowrap">ฐานภาษีซื้อก่อนภาษี: ฿{formatBaht(totals.totalInputBase)}</span>
+            <span className="font-mono whitespace-nowrap">บิลรายจ่ายที่มีใบกำกับภาษี</span>
           </div>
         </Card>
 
@@ -494,20 +494,25 @@ export function AccountingVatTab({
               : "border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 to-card",
           )}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 text-[12.5px] font-bold",
-                totals.netVat > 0 ? "text-rose-900" : "text-emerald-900",
-              )}
-            >
-              <ScaleIcon className="size-4" />
-              3. ยอดสุทธิแบบ ภ.พ.30 (ภาษีขาย - ภาษีซื้อ)
+          <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-[12.5px] font-bold whitespace-nowrap",
+                  totals.netVat > 0 ? "text-rose-900" : "text-emerald-900",
+                )}
+              >
+                <ScaleIcon className="size-4" />
+                ยอดสุทธิ ภ.พ.30
+              </span>
+              <span className="text-[10.5px] font-medium whitespace-nowrap opacity-75">
+                (ภาษีขาย - ภาษีซื้อ)
+              </span>
             </span>
             <Badge
               variant="outline"
               className={cn(
-                "bg-white font-mono text-[11px] font-semibold",
+                "shrink-0 bg-white font-mono text-[10.5px] font-semibold whitespace-nowrap",
                 totals.netVat > 0
                   ? "border-rose-200 text-rose-700"
                   : "border-emerald-200 text-emerald-700",
@@ -524,9 +529,9 @@ export function AccountingVatTab({
           >
             ฿{formatBaht(totals.netVat)}
           </div>
-          <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
-            <span>งวดที่แสดง: {periodLabel}</span>
-            <span>ยื่นภายในวันที่ 15 ของเดือนถัดไป</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11.5px] text-muted-foreground">
+            <span className="whitespace-nowrap">งวดที่แสดง: {periodLabel}</span>
+            <span className="whitespace-nowrap">ยื่นภายในวันที่ 15 ของเดือนถัดไป</span>
           </div>
         </Card>
       </div>
@@ -540,31 +545,36 @@ export function AccountingVatTab({
         options={[
           {
             value: "input_docs",
-            label: "จัดการเอกสารภาษีซื้อ",
+            label: "เอกสารภาษีซื้อ",
+            description: "จัดการเอกสารภาษีซื้อ",
             count: allActiveExpenseRecords.length,
             icon: FolderOpenIcon,
           },
           {
             value: "pp30_summary",
-            label: "เตรียมแบบภาษีรายเดือน",
+            label: "สรุป ภ.พ.30",
+            description: "เตรียมแบบภาษีรายเดือน",
             count: monthlyVatRows.length,
             icon: ScaleIcon,
           },
           {
             value: "pp36_report",
-            label: "รายงานภาษีซื้อ ภ.พ.36",
+            label: "ภาษีซื้อ ภ.พ.36",
+            description: "รายงานภาษีซื้อ ภ.พ.36",
             count: pp36Records.length,
             icon: GlobeIcon,
           },
           {
             value: "input_vat",
-            label: "รายงานภาษีซื้อ ภ.พ.30",
+            label: "ภาษีซื้อ ภ.พ.30",
+            description: "รายงานภาษีซื้อ ภ.พ.30",
             count: inputVatRows.length,
             icon: FileTextIcon,
           },
           {
             value: "output_vat",
-            label: "รายงานภาษีขาย ภ.พ.30",
+            label: "ภาษีขาย ภ.พ.30",
+            description: "รายงานภาษีขาย ภ.พ.30",
             count: outputVatRows.length,
             icon: FileSpreadsheetIcon,
           },

@@ -897,18 +897,21 @@ export function ExpensesManager({
             options={[
               {
                 value: "ledger",
-                label: "รายการบิลค่าใช้จ่าย",
+                label: "รายการบิล",
+                description: "รายการบิลค่าใช้จ่าย",
                 count: records.filter((r) => r.paymentStatus !== "void").length,
                 icon: FileTextIcon,
               },
               {
                 value: "table",
-                label: "สรุปกำไรสุทธิรายเดือน",
+                label: "สรุปกำไรสุทธิ",
+                description: "สรุปกำไรสุทธิรายเดือน",
                 icon: FileSpreadsheetIcon,
               },
               {
                 value: "use-date",
-                label: "บิลที่ยังไม่ได้กำหนดเดือนที่ใช้",
+                label: "บิลยังไม่กำหนดเดือน",
+                description: "บิลที่ยังไม่ได้กำหนดเดือนที่ใช้",
                 count: data.missingUseDateRecords.length,
                 icon: CalendarIcon,
               },

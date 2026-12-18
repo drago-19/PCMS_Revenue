@@ -512,13 +512,15 @@ export function AccountingReportsTab({
           },
           {
             value: "movements",
-            label: "รายการเคลื่อนไหว",
+            label: "เคลื่อนไหว",
+            description: "รายการเคลื่อนไหว",
             count: movementLines.length,
             icon: ActivityIcon,
           },
           {
             value: "closing",
-            label: "ปิดงบบัญชี รายได้และค่าใช้จ่าย",
+            label: "ปิดงบ",
+            description: "ปิดงบบัญชี รายได้และค่าใช้จ่าย",
             icon: LockKeyholeIcon,
           },
         ]}

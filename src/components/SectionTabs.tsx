@@ -43,41 +43,41 @@ export function PrimaryTabGrid({
             aria-selected={active}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "flex min-h-[72px] w-full flex-col items-start gap-1.5 rounded-2xl border p-2.5 text-left transition-all outline-none last:col-span-2 focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:flex-row sm:items-start sm:gap-2 sm:last:col-span-1",
+              "flex min-h-[80px] w-full flex-col items-start gap-2 rounded-2xl border p-3 text-left transition-all outline-none last:col-span-2 focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:last:col-span-1",
               active
                 ? "border-sky-600 bg-sky-600 text-white shadow-sm"
                 : "border-border bg-card text-foreground hover:border-sky-300 hover:bg-sky-50/60",
             )}
           >
-            {Icon && (
-              <span
-                className={cn(
-                  "flex size-8 shrink-0 items-center justify-center rounded-lg",
-                  active
-                    ? "bg-white/15 text-white"
-                    : "bg-sky-50 text-sky-700",
-                )}
-              >
-                <Icon className="size-4" />
-              </span>
-            )}
-            <span className="flex w-full min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[12.5px] leading-tight font-bold sm:text-[13px]">
-                  {option.label}
+            <span className="flex w-full items-center justify-between gap-2">
+              {Icon && (
+                <span
+                  className={cn(
+                    "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                    active
+                      ? "bg-white/15 text-white"
+                      : "bg-sky-50 text-sky-700",
+                  )}
+                >
+                  <Icon className="size-4" />
                 </span>
-                {option.count !== undefined && (
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 font-mono text-[9.5px] leading-none",
-                      active
-                        ? "bg-white/20 text-white"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {option.count}
-                  </span>
-                )}
+              )}
+              {option.count !== undefined && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none",
+                    active
+                      ? "bg-white/20 text-white"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {option.count}
+                </span>
+              )}
+            </span>
+            <span className="flex w-full min-w-0 flex-col gap-0.5">
+              <span className="text-[13px] leading-tight font-bold">
+                {option.label}
               </span>
               {option.description && (
                 <span
@@ -142,6 +142,7 @@ export function SectionTabs({
             type="button"
             role="tab"
             aria-selected={active}
+            title={option.description || option.label}
             onClick={() => onValueChange(option.value)}
             className={cn(
               "flex min-h-[44px] w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[11.5px] leading-tight font-bold transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:text-[12px]",
@@ -151,7 +152,7 @@ export function SectionTabs({
                 : cn("border-border bg-background text-foreground", hoverClass),
             )}
           >
-            {Icon && <Icon className="size-3.5 shrink-0" />}
+            {Icon && <Icon className="hidden size-3.5 shrink-0 sm:block" />}
             <span className="min-w-0 flex-1">{option.label}</span>
             {option.count !== undefined && (
               <span
