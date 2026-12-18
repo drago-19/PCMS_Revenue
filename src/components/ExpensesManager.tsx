@@ -29,7 +29,7 @@ import {
 import { toast } from "sonner";
 import { ExpenseLedgerTab } from "@/components/ExpenseLedgerTab";
 import { ExpenseUseDateCalendarTab } from "@/components/ExpenseUseDateCalendarTab";
-import { TabSelect } from "@/components/ui/tab-select";
+import { SectionTabs } from "@/components/SectionTabs";
 import { ExpenseUseDateTab } from "@/components/ExpenseUseDateTab";
 import {
   ExpenseRecordFormDialog,
@@ -881,67 +881,48 @@ export function ExpensesManager({
         />
       </div>
 
-      {/* Main Tabs Navigation & Global Actions (Single Clean Header Row) */}
+      {/* แท็บย่อยของบิลค่าใช้จ่าย (ชั้นที่ 2) + ปุ่มจัดการ */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full gap-3">
-        <div className="flex w-full flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 w-full lg:flex-1 lg:overflow-x-auto lg:pb-0.5">
-            <TabSelect
-              ariaLabel="เลือกแท็บบิลค่าใช้จ่าย"
-              value={activeTab}
-              onValueChange={(v) => setActiveTab(v as typeof activeTab)}
-              options={[
-                {
-                  value: "ledger",
-                  label: "รายการบิลค่าใช้จ่าย",
-                  count: records.filter((r) => r.paymentStatus !== "void").length,
-                },
-                { value: "table", label: "สรุปกำไรสุทธิรายเดือน" },
-                {
-                  value: "use-date",
-                  label: "บิลที่ยังไม่ได้กำหนดเดือนที่ใช้",
-                  count: data.missingUseDateRecords.length,
-                },
-                { value: "calendar", label: "ปฏิทินเดือนที่ใช้" },
-              ]}
-            />
-            <TabsList className="hidden h-auto w-full flex-wrap items-center justify-start gap-1 bg-white border border-slate-200 p-1 rounded-xl shadow-2xs lg:flex lg:w-fit lg:flex-nowrap">
-              <TabsTrigger
-                value="ledger"
-                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
-              >
-                <FileTextIcon className="size-3.5" />
-                รายการบิลค่าใช้จ่าย ({records.filter((r) => r.paymentStatus !== "void").length})
-              </TabsTrigger>
-              <TabsTrigger
-                value="table"
-                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
-              >
-                <FileSpreadsheetIcon className="size-3.5" />
-                สรุปกำไรสุทธิรายเดือน
-              </TabsTrigger>
-              <TabsTrigger
-                value="use-date"
-                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
-              >
-                <CalendarIcon className="size-3.5" />
-                บิลที่ยังไม่ได้กำหนดเดือนที่ใช้ ({data.missingUseDateRecords.length})
-              </TabsTrigger>
-              <TabsTrigger
-                value="calendar"
-                className="gap-1.5 text-xs font-semibold data-[state=active]:bg-[#fe2c55] data-[state=active]:text-white data-[state=active]:shadow-xs text-slate-600 flex-none rounded-lg px-2.5 xl:px-3.5 py-1.5 transition-all"
-              >
-                <CalendarDaysIcon className="size-3.5" />
-                ปฏิทินเดือนที่ใช้
-              </TabsTrigger>
-            </TabsList>
-          </div>
+        <div className="flex w-full flex-col gap-2.5 lg:flex-row lg:items-start lg:justify-between">
+          <SectionTabs
+            ariaLabel="เลือกแท็บบิลค่าใช้จ่าย"
+            value={activeTab}
+            onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+            gridClassName="grid-cols-2 lg:grid-cols-4"
+            accent="rose"
+            className="w-full lg:flex-1"
+            options={[
+              {
+                value: "ledger",
+                label: "รายการบิลค่าใช้จ่าย",
+                count: records.filter((r) => r.paymentStatus !== "void").length,
+                icon: FileTextIcon,
+              },
+              {
+                value: "table",
+                label: "สรุปกำไรสุทธิรายเดือน",
+                icon: FileSpreadsheetIcon,
+              },
+              {
+                value: "use-date",
+                label: "บิลที่ยังไม่ได้กำหนดเดือนที่ใช้",
+                count: data.missingUseDateRecords.length,
+                icon: CalendarIcon,
+              },
+              {
+                value: "calendar",
+                label: "ปฏิทินเดือนที่ใช้",
+                icon: CalendarDaysIcon,
+              },
+            ]}
+          />
 
           <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 gap-1.5 grow px-3.5 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs rounded-lg sm:grow-0"
+              className="min-h-10 grow gap-1.5 px-3.5 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs rounded-lg sm:grow-0"
               onClick={() => setManageCategoriesOpen(true)}
             >
               <Settings2Icon className="size-3.5 text-slate-500" />
@@ -951,7 +932,7 @@ export function ExpensesManager({
             <Button
               type="button"
               size="sm"
-              className="h-9 gap-1.5 grow px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg sm:grow-0"
+              className="min-h-10 grow gap-1.5 px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg sm:grow-0"
               onClick={() => openCreateRecordModal()}
             >
               <PlusIcon className="size-4" />

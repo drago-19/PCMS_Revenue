@@ -120,7 +120,7 @@ export function ExpenseUseDateCalendarTab({
             ปฏิทินเดือนที่ใช้
           </span>
           <span className="text-[11px] leading-relaxed text-slate-500">
-            เลือกเดือนเพื่อดูบิลที่กำหนด &ldquo;วันที่ใช้&rdquo; เข้าเดือนนั้น
+            เลือกเดือนเพื่อดูบิลที่กำหนด &ldquo;เดือนที่ใช้&rdquo; เข้าเดือนนั้น
             แล้วกดดู/พิมพ์ใบสำคัญจ่ายได้ทันที
           </span>
         </div>
@@ -215,7 +215,7 @@ export function ExpenseUseDateCalendarTab({
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-bold text-slate-900">{monthTitle}</span>
             <span className="text-[11px] text-slate-500">
-              บิลที่กำหนดวันที่ใช้เข้าเดือนนี้ {selectedMonthSummary?.count ?? 0} ใบ
+              บิลที่กำหนดเดือนที่ใช้เข้าเดือนนี้ {selectedMonthSummary?.count ?? 0} ใบ
               {" · "}รวม {formatTHB(selectedMonthSummary?.total ?? 0)}
             </span>
           </div>
@@ -229,10 +229,10 @@ export function ExpenseUseDateCalendarTab({
         ) : bills.length === 0 ? (
           <div className="flex flex-col items-center gap-1 p-8 text-center">
             <p className="text-sm font-bold text-slate-800">
-              ยังไม่มีบิลที่กำหนดวันที่ใช้เข้าเดือนนี้
+              ยังไม่มีบิลที่กำหนดเดือนที่ใช้เข้าเดือนนี้
             </p>
             <p className="text-xs text-slate-500">
-              กำหนดวันที่ใช้ของบิลได้ที่แท็บ &ldquo;บิลที่ยังไม่ได้กำหนดเดือนที่ใช้&rdquo;
+              กำหนดเดือนที่ใช้ของบิลได้ที่แท็บ &ldquo;บิลที่ยังไม่ได้กำหนดเดือนที่ใช้&rdquo;
             </p>
           </div>
         ) : (

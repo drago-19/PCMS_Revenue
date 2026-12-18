@@ -6,6 +6,7 @@ import {
   ArrowUpRightIcon,
   CheckCircle2Icon,
   DownloadIcon,
+  EyeIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
   FolderOpenIcon,
@@ -18,7 +19,14 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { TabSelect } from "@/components/ui/tab-select";
+import { SectionTabs } from "@/components/SectionTabs";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -136,6 +144,10 @@ export function AccountingVatTab({
   const [inputDocStatusFilter, setInputDocStatusFilter] = useState<
     "all" | "ready" | "missing_tax_info" | "no_vat"
   >("all");
+  const [outputDetail, setOutputDetail] = useState<OutputVatChannelRow | null>(
+    null,
+  );
+  const [monthDetail, setMonthDetail] = useState<MonthlyVatRow | null>(null);
 
   // บิลค่าใช้จ่ายทั้งหมดที่ยังไม่ยกเลิก (สำหรับเมนู "จัดการเอกสารภาษีซื้อ")
   const allActiveExpenseRecords = useMemo<ExpenseRecord[]>(() => {
@@ -273,6 +285,27 @@ export function AccountingVatTab({
     if (selectedMonthFilter === "all") return inputVatRows;
     return inputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [inputVatRows, selectedMonthFilter]);
+
+  const outputDetailVoucher = useMemo<JournalVoucher | null>(() => {
+    if (!outputDetail) return null;
+    return (
+      accountingData.journals.find((j) => j.id === outputDetail.id) ?? null
+    );
+  }, [outputDetail, accountingData.journals]);
+
+  const monthDetailOutputRows = useMemo(() => {
+    if (!monthDetail) return [];
+    return outputVatRows.filter(
+      (row) => row.yearMonth === monthDetail.yearMonth,
+    );
+  }, [monthDetail, outputVatRows]);
+
+  const monthDetailInputRows = useMemo(() => {
+    if (!monthDetail) return [];
+    return inputVatRows.filter(
+      (row) => row.yearMonth === monthDetail.yearMonth,
+    );
+  }, [monthDetail, inputVatRows]);
 
   const totals = useMemo(() => {
     const totalOutputGross = round2(
@@ -497,184 +530,59 @@ export function AccountingVatTab({
         </Card>
       </div>
 
-      {/* Sub-navigation & Action Bar */}
-      <Card className="no-print flex flex-col justify-between gap-1.5 p-2 lg:flex-row lg:items-center">
-        <TabSelect
-          ariaLabel="เลือกประเภทรายงานภาษีมูลค่าเพิ่ม"
-          value={subView}
-          onValueChange={(v) => setSubView(v as typeof subView)}
-          options={[
-            {
-              value: "input_docs",
-              label: "จัดการเอกสารภาษีซื้อ",
-              count: allActiveExpenseRecords.length,
-            },
-            {
-              value: "pp30_summary",
-              label: "เตรียมแบบภาษีรายเดือน",
-              count: monthlyVatRows.length,
-            },
-            {
-              value: "pp36_report",
-              label: "รายงานภาษีซื้อ ภ.พ.36",
-              count: pp36Records.length,
-            },
-            {
-              value: "input_vat",
-              label: "รายงานภาษีซื้อ ภ.พ.30",
-              count: inputVatRows.length,
-            },
-            {
-              value: "output_vat",
-              label: "รายงานภาษีขาย ภ.พ.30",
-              count: outputVatRows.length,
-            },
-          ]}
-        />
-        <div
-          role="tablist"
-          aria-label="ประเภทรายงานภาษีมูลค่าเพิ่ม"
-          className="hidden flex-wrap items-center gap-1 lg:flex"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "input_docs"}
-            onClick={() => setSubView("input_docs")}
-            className={cn(
-              "inline-flex min-h-9 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-bold whitespace-nowrap transition-all",
-              subView === "input_docs"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/60 text-foreground hover:bg-muted",
-            )}
-          >
-            <FolderOpenIcon className="size-3.5 shrink-0" />
-            <span>จัดการเอกสารภาษีซื้อ</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                subView === "input_docs"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {allActiveExpenseRecords.length}
-            </span>
-          </button>
+      {/* แท็บย่อยของภาษีมูลค่าเพิ่ม (ชั้นที่ 2) */}
+      <SectionTabs
+        ariaLabel="เลือกประเภทรายงานภาษีมูลค่าเพิ่ม"
+        value={subView}
+        onValueChange={(v) => setSubView(v as typeof subView)}
+        gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        options={[
+          {
+            value: "input_docs",
+            label: "จัดการเอกสารภาษีซื้อ",
+            count: allActiveExpenseRecords.length,
+            icon: FolderOpenIcon,
+          },
+          {
+            value: "pp30_summary",
+            label: "เตรียมแบบภาษีรายเดือน",
+            count: monthlyVatRows.length,
+            icon: ScaleIcon,
+          },
+          {
+            value: "pp36_report",
+            label: "รายงานภาษีซื้อ ภ.พ.36",
+            count: pp36Records.length,
+            icon: GlobeIcon,
+          },
+          {
+            value: "input_vat",
+            label: "รายงานภาษีซื้อ ภ.พ.30",
+            count: inputVatRows.length,
+            icon: FileTextIcon,
+          },
+          {
+            value: "output_vat",
+            label: "รายงานภาษีขาย ภ.พ.30",
+            count: outputVatRows.length,
+            icon: FileSpreadsheetIcon,
+          },
+        ]}
+      />
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "pp30_summary"}
-            onClick={() => setSubView("pp30_summary")}
-            className={cn(
-              "inline-flex min-h-9 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-bold whitespace-nowrap transition-all",
-              subView === "pp30_summary"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/60 text-foreground hover:bg-muted",
-            )}
-          >
-            <ScaleIcon className="size-3.5 shrink-0" />
-            <span>เตรียมแบบภาษีรายเดือน</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                subView === "pp30_summary"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {monthlyVatRows.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "pp36_report"}
-            onClick={() => setSubView("pp36_report")}
-            className={cn(
-              "inline-flex min-h-9 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-bold whitespace-nowrap transition-all",
-              subView === "pp36_report"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/60 text-foreground hover:bg-muted",
-            )}
-          >
-            <GlobeIcon className="size-3.5 shrink-0" />
-            <span>รายงานภาษีซื้อ ภ.พ.36</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                subView === "pp36_report"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {pp36Records.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "input_vat"}
-            onClick={() => setSubView("input_vat")}
-            className={cn(
-              "inline-flex min-h-9 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-bold whitespace-nowrap transition-all",
-              subView === "input_vat"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/60 text-foreground hover:bg-muted",
-            )}
-          >
-            <FileTextIcon className="size-3.5 shrink-0" />
-            <span>รายงานภาษีซื้อ ภ.พ.30</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                subView === "input_vat"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {inputVatRows.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === "output_vat"}
-            onClick={() => setSubView("output_vat")}
-            className={cn(
-              "inline-flex min-h-9 items-center gap-1 rounded-xl px-2 py-1 text-[11px] font-bold whitespace-nowrap transition-all",
-              subView === "output_vat"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/60 text-foreground hover:bg-muted",
-            )}
-          >
-            <FileSpreadsheetIcon className="size-3.5 shrink-0" />
-            <span>รายงานภาษีขาย ภ.พ.30</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                subView === "output_vat"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {outputVatRows.length}
-            </span>
-          </button>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-1">
+      {/* แถบเครื่องมือของรายงานภาษี: เลือกเดือนภาษี + พิมพ์/ดาวน์โหลด/ปิดภาษี */}
+      <div className="no-print flex flex-col gap-2 rounded-2xl border border-border bg-card p-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
+          <span className="text-[11.5px] font-bold text-muted-foreground">
+            เดือนที่ใช้ภาษี
+          </span>
           <Select
             value={selectedMonthFilter}
             onValueChange={(val) => setSelectedMonthFilter(val)}
           >
             <SelectTrigger
               aria-label="กรองตามเดือนภาษี"
-              className="h-9 min-h-[36px] min-w-[130px] rounded-[10px] border-input bg-card px-2 text-[11px] font-semibold"
+              className="h-10 min-h-[40px] w-full rounded-[10px] border-input bg-card px-2.5 text-[12px] font-semibold sm:w-[210px]"
             >
               <SelectValue placeholder="เลือกเดือนภาษี" />
             </SelectTrigger>
@@ -689,12 +597,14 @@ export function AccountingVatTab({
               ))}
             </SelectContent>
           </Select>
+        </div>
 
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
           <Button
             type="button"
             variant="outline"
             onClick={() => window.print()}
-            className="h-9 min-h-[36px] gap-1 px-2 text-[11px] font-semibold"
+            className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <PrinterIcon className="size-3.5 text-sky-700" />
             พิมพ์
@@ -704,7 +614,7 @@ export function AccountingVatTab({
             type="button"
             variant="outline"
             onClick={handleExportCsv}
-            className="h-9 min-h-[36px] gap-1 px-2 text-[11px] font-semibold"
+            className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <DownloadIcon className="size-3.5 text-emerald-700" />
             ดาวน์โหลด
@@ -724,13 +634,13 @@ export function AccountingVatTab({
                 inputVat: latest.inputVat,
               });
             }}
-            className="h-9 min-h-[36px] gap-1 bg-sky-600 px-2.5 text-[11px] font-bold text-white shadow-xs hover:bg-sky-700"
+            className="col-span-2 min-h-10 w-full gap-1 bg-sky-600 px-2.5 text-[11.5px] font-bold text-white shadow-xs hover:bg-sky-700 sm:col-span-1 sm:w-auto"
           >
             <SparklesIcon className="size-3.5" />
             ปิดภาษี ภ.พ.30
           </Button>
         </div>
-      </Card>
+      </div>
 
       {/* Main Content Card */}
       {subView === "pp30_summary" ? (
@@ -795,13 +705,25 @@ export function AccountingVatTab({
                     return (
                       <tr
                         key={row.yearMonth}
-                        className="transition-colors hover:bg-sky-50/40"
+                        onClick={() => setMonthDetail(row)}
+                        className="cursor-pointer transition-colors hover:bg-sky-50/40"
                       >
                         <td className="whitespace-nowrap px-4 py-3 font-mono text-[13px] font-bold text-foreground">
                           {row.yearMonth}
                           <div className="font-sans text-[11px] font-normal text-muted-foreground">
                             ขาย {row.outputChannelCount} ช่องทาง · ซื้อ {row.inputBillCount} รายการ
                           </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMonthDetail(row);
+                            }}
+                            className="no-print mt-1 inline-flex min-h-7 items-center gap-1 rounded-md text-[11px] font-semibold text-sky-700 hover:underline"
+                          >
+                            <EyeIcon className="size-3.5" />
+                            ดูรายละเอียด
+                          </button>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-foreground">
                           {formatBaht(row.outputBase)}
@@ -843,13 +765,14 @@ export function AccountingVatTab({
                             type="button"
                             size="sm"
                             variant="outline"
-                            onClick={() =>
+                            onClick={(e) => {
+                              e.stopPropagation();
                               onOpenVatClosingJv({
                                 yearMonth: row.yearMonth,
                                 outputVat: row.outputVat,
                                 inputVat: row.inputVat,
-                              })
-                            }
+                              });
+                            }}
                             className="h-8 gap-1 border-purple-200 bg-purple-50/70 text-[11.5px] font-semibold text-purple-800 hover:bg-purple-100"
                           >
                             <SparklesIcon className="size-3.5" />
@@ -903,6 +826,9 @@ export function AccountingVatTab({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3 text-[12.5px]">
             <div className="font-bold text-foreground">
               รายงานภาษีขาย 7% (ผังบัญชี 27111) แยกตามช่องทางและเดือนภาษี
+              <span className="ml-2 font-normal text-muted-foreground">
+                (คลิกที่แถวเพื่อดูรายละเอียด)
+              </span>
             </div>
             <div className="font-mono text-[12px] font-semibold text-amber-900">
               รวมภาษีขายที่แสดง: ฿
@@ -929,11 +855,18 @@ export function AccountingVatTab({
                   <th className="px-4 py-3 text-right font-semibold">
                     ยอดขายรวมภาษี
                   </th>
+                  <th className="no-print px-4 py-3 text-center font-semibold">
+                    รายละเอียด
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border bg-card">
                 {filteredOutputRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-sky-50/40">
+                  <tr
+                    key={row.id}
+                    onClick={() => setOutputDetail(row)}
+                    className="cursor-pointer hover:bg-sky-50/40"
+                  >
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-bold">
                       {row.yearMonth}
                     </td>
@@ -959,6 +892,21 @@ export function AccountingVatTab({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold">
                       {formatBaht(row.grossAmount)}
+                    </td>
+                    <td className="no-print px-4 py-3 text-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOutputDetail(row);
+                        }}
+                        className="h-8 gap-1 px-2.5 text-[11.5px] font-semibold"
+                      >
+                        <EyeIcon className="size-3.5 text-sky-700" />
+                        ดูรายละเอียด
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -1272,6 +1220,7 @@ export function AccountingVatTab({
               </span>
               <span className="ml-2 text-muted-foreground">
                 (เช่น ค่าโฆษณาแพลตฟอร์มต่างประเทศที่ต้องยื่นแบบ ภ.พ.36 ภายในวันที่ 7 ของเดือนถัดไป)
+                {onViewRecord && " · คลิกที่แถวเพื่อดูบิล"}
               </span>
             </div>
             <Badge
@@ -1302,6 +1251,7 @@ export function AccountingVatTab({
                     <th className="px-3 py-3 font-semibold">หมวดบัญชี</th>
                     <th className="px-3 py-3 text-right font-semibold">จำนวนเงินที่จ่าย</th>
                     <th className="px-4 py-3 text-right font-semibold">ภาษีนำส่ง ภ.พ.36 (7%)</th>
+                    <th className="no-print px-4 py-3 text-center font-semibold">รายละเอียด</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-card">
@@ -1314,7 +1264,14 @@ export function AccountingVatTab({
                         ? round2(rec.vatAmount)
                         : round2(base * 0.07);
                     return (
-                      <tr key={rec.id} className="hover:bg-sky-50/40">
+                      <tr
+                        key={rec.id}
+                        onClick={() => onViewRecord?.(rec)}
+                        className={cn(
+                          "hover:bg-sky-50/40",
+                          onViewRecord && "cursor-pointer",
+                        )}
+                      >
                         <td className="whitespace-nowrap px-4 py-3 font-mono">
                           {formatThaiDate(rec.entryDate)}
                         </td>
@@ -1336,6 +1293,22 @@ export function AccountingVatTab({
                         <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-bold text-purple-800">
                           {formatBaht(pp36Vat)}
                         </td>
+                        <td className="no-print px-4 py-3 text-center">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onViewRecord?.(rec);
+                            }}
+                            disabled={!onViewRecord}
+                            className="h-8 gap-1 px-2.5 text-[11.5px] font-semibold"
+                          >
+                            <EyeIcon className="size-3.5 text-sky-700" />
+                            ดูบิล
+                          </Button>
+                        </td>
                       </tr>
                     );
                   })}
@@ -1345,6 +1318,348 @@ export function AccountingVatTab({
           )}
         </Card>
       )}
+
+      {/* Dialog: รายละเอียดภาษีขายรายรายการ (ใบสำคัญขาย SV) */}
+      <Dialog
+        open={Boolean(outputDetail)}
+        onOpenChange={(open) => {
+          if (!open) setOutputDetail(null);
+        }}
+      >
+        <DialogContent className="max-w-[calc(100vw-1.5rem)] sm:max-w-2xl">
+          <DialogHeader className="pr-11 text-left">
+            <DialogTitle className="text-[15px] font-bold">
+              รายละเอียดภาษีขาย — {outputDetail?.channel}
+            </DialogTitle>
+            <DialogDescription className="text-[12px]">
+              งวดภาษี {outputDetail?.yearMonth} · ใบสำคัญขาย{" "}
+              {outputDetail?.documentNo}
+            </DialogDescription>
+          </DialogHeader>
+          {outputDetail && (
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <div className="text-[11px] font-semibold text-muted-foreground">
+                    มูลค่าก่อนภาษี (ฐานภาษี)
+                  </div>
+                  <div className="mt-1 font-mono text-[15px] font-bold text-foreground">
+                    ฿{formatBaht(outputDetail.baseAmount)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                  <div className="text-[11px] font-semibold text-amber-800">
+                    ภาษีขาย 7% (27111)
+                  </div>
+                  <div className="mt-1 font-mono text-[15px] font-bold text-amber-900">
+                    ฿{formatBaht(outputDetail.vatAmount)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <div className="text-[11px] font-semibold text-muted-foreground">
+                    ยอดขายรวมภาษี
+                  </div>
+                  <div className="mt-1 font-mono text-[15px] font-bold text-foreground">
+                    ฿{formatBaht(outputDetail.grossAmount)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[12px]">
+                <span className="font-bold text-foreground">
+                  การลงบัญชีในสมุดรายวันขาย
+                </span>
+                <span className="text-muted-foreground">
+                  วันที่ {formatThaiDate(outputDetail.entryDate)} ·{" "}
+                  {outputDetail.referenceNo}
+                </span>
+              </div>
+
+              {outputDetailVoucher ? (
+                <div className="overflow-x-auto rounded-xl border border-border">
+                  <table className="w-full min-w-[520px] text-left text-[12px]">
+                    <thead className="bg-muted/60 text-[11.5px] text-muted-foreground">
+                      <tr>
+                        <th className="px-3 py-2 font-semibold">รหัสบัญชี</th>
+                        <th className="px-3 py-2 font-semibold">
+                          ชื่อบัญชี / รายละเอียด
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold">
+                          เดบิต
+                        </th>
+                        <th className="px-3 py-2 text-right font-semibold">
+                          เครดิต
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {outputDetailVoucher.lines.map((line, idx) => (
+                        <tr key={`${line.accountCode}-${idx}`}>
+                          <td className="px-3 py-2 font-mono font-bold text-sky-700">
+                            {line.accountCode}
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="font-semibold text-foreground">
+                              {line.accountName}
+                            </div>
+                            {line.memo && (
+                              <div className="text-[11px] text-muted-foreground">
+                                {line.memo}
+                              </div>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right font-mono">
+                            {line.debit > 0 ? formatBaht(line.debit) : "-"}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right font-mono">
+                            {line.credit > 0 ? formatBaht(line.credit) : "-"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="rounded-xl border border-border bg-muted/20 p-3 text-[12px] text-muted-foreground">
+                  ไม่พบใบสำคัญสมุดรายวันของรายการนี้ — สรุปยอด: ฐานภาษี ฿
+                  {formatBaht(outputDetail.baseAmount)} + ภาษีขาย 7% ฿
+                  {formatBaht(outputDetail.vatAmount)} = ฿
+                  {formatBaht(outputDetail.grossAmount)}
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2">
+                {outputDetailVoucher && onViewJournal && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const voucher = outputDetailVoucher;
+                      setOutputDetail(null);
+                      onViewJournal(voucher);
+                    }}
+                    className="min-h-10 gap-1.5 bg-sky-600 px-3 text-[12px] font-bold text-white hover:bg-sky-700"
+                  >
+                    เปิดใบสำคัญสมุดรายวัน
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOutputDetail(null)}
+                  className="min-h-10 px-3 text-[12px] font-semibold"
+                >
+                  ปิด
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: รายละเอียดงวดภาษี ภ.พ.30 (รายการขาย + รายการซื้อที่ประกอบเป็นยอดเดือน) */}
+      <Dialog
+        open={Boolean(monthDetail)}
+        onOpenChange={(open) => {
+          if (!open) setMonthDetail(null);
+        }}
+      >
+        <DialogContent className="max-w-[calc(100vw-1.5rem)] sm:max-w-3xl">
+          <DialogHeader className="pr-11 text-left">
+            <DialogTitle className="text-[15px] font-bold">
+              รายละเอียดภาษี ภ.พ.30 งวด {monthDetail?.yearMonth}
+            </DialogTitle>
+            <DialogDescription className="text-[12px]">
+              ภาษีขาย {monthDetail?.outputChannelCount ?? 0} ช่องทาง · ภาษีซื้อ{" "}
+              {monthDetail?.inputBillCount ?? 0} รายการ
+            </DialogDescription>
+          </DialogHeader>
+          {monthDetail && (
+            <div className="flex max-h-[70dvh] flex-col gap-3 overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                  <div className="text-[11px] font-semibold text-amber-800">
+                    ภาษีขาย 7%
+                  </div>
+                  <div className="mt-1 font-mono text-[15px] font-bold text-amber-900">
+                    ฿{formatBaht(monthDetail.outputVat)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+                  <div className="text-[11px] font-semibold text-sky-800">
+                    ภาษีซื้อ 7%
+                  </div>
+                  <div className="mt-1 font-mono text-[15px] font-bold text-sky-900">
+                    ฿{formatBaht(monthDetail.inputVat)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-muted/20 p-3">
+                  <div className="text-[11px] font-semibold text-muted-foreground">
+                    ภาษีสุทธิ ภ.พ.30
+                  </div>
+                  <div
+                    className={cn(
+                      "mt-1 font-mono text-[15px] font-bold",
+                      monthDetail.netVat > 0
+                        ? "text-rose-700"
+                        : "text-emerald-700",
+                    )}
+                  >
+                    ฿{formatBaht(monthDetail.netVat)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="text-[12px] font-bold text-foreground">
+                  ภาษีขาย 7% ({monthDetailOutputRows.length} รายการ)
+                </div>
+                {monthDetailOutputRows.length === 0 ? (
+                  <p className="rounded-xl border border-border bg-muted/20 p-3 text-[12px] text-muted-foreground">
+                    ไม่มีรายการภาษีขายในงวดนี้
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-border">
+                    <table className="w-full min-w-[540px] text-left text-[12px]">
+                      <thead className="bg-muted/60 text-[11.5px] text-muted-foreground">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">ช่องทาง</th>
+                          <th className="px-3 py-2 font-semibold">
+                            ใบสำคัญขาย
+                          </th>
+                          <th className="px-3 py-2 text-right font-semibold">
+                            ฐานภาษี
+                          </th>
+                          <th className="px-3 py-2 text-right font-semibold">
+                            ภาษีขาย 7%
+                          </th>
+                          <th className="px-3 py-2 text-right font-semibold">
+                            รวมภาษี
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {monthDetailOutputRows.map((row) => (
+                          <tr
+                            key={row.id}
+                            onClick={() => {
+                              setMonthDetail(null);
+                              setOutputDetail(row);
+                            }}
+                            className="cursor-pointer hover:bg-sky-50/40"
+                          >
+                            <td className="px-3 py-2 font-semibold text-foreground">
+                              {row.channel}
+                            </td>
+                            <td className="px-3 py-2 font-mono font-bold text-sky-700">
+                              {row.documentNo}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-mono">
+                              {formatBaht(row.baseAmount)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold text-amber-800">
+                              {formatBaht(row.vatAmount)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-mono">
+                              {formatBaht(row.grossAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="text-[12px] font-bold text-foreground">
+                  ภาษีซื้อ 7% ({monthDetailInputRows.length} รายการ)
+                </div>
+                {monthDetailInputRows.length === 0 ? (
+                  <p className="rounded-xl border border-border bg-muted/20 p-3 text-[12px] text-muted-foreground">
+                    ไม่มีรายการภาษีซื้อในงวดนี้
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-border">
+                    <table className="w-full min-w-[560px] text-left text-[12px]">
+                      <thead className="bg-muted/60 text-[11.5px] text-muted-foreground">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">วันที่</th>
+                          <th className="px-3 py-2 font-semibold">ที่มา</th>
+                          <th className="px-3 py-2 font-semibold">
+                            เลขที่เอกสาร
+                          </th>
+                          <th className="px-3 py-2 font-semibold">ผู้ขาย</th>
+                          <th className="px-3 py-2 text-right font-semibold">
+                            ฐานภาษี
+                          </th>
+                          <th className="px-3 py-2 text-right font-semibold">
+                            ภาษีซื้อ 7%
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {monthDetailInputRows.map((row) => (
+                          <tr
+                            key={row.id}
+                            onClick={() => {
+                              if (row.voucher && onViewJournal) {
+                                setMonthDetail(null);
+                                onViewJournal(row.voucher);
+                              } else if (row.record && onViewRecord) {
+                                setMonthDetail(null);
+                                onViewRecord(row.record);
+                              }
+                            }}
+                            className={cn(
+                              "hover:bg-sky-50/40",
+                              ((row.voucher && onViewJournal) ||
+                                (row.record && onViewRecord)) &&
+                                "cursor-pointer",
+                            )}
+                          >
+                            <td className="whitespace-nowrap px-3 py-2 font-mono">
+                              {formatThaiDate(row.entryDate)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2">
+                              {row.source === "journal"
+                                ? "สมุดรายวันซื้อ UV"
+                                : "บิลค่าใช้จ่าย"}
+                            </td>
+                            <td className="px-3 py-2 font-mono font-bold text-sky-700">
+                              {row.documentNo}
+                            </td>
+                            <td className="px-3 py-2">{row.vendorName || "-"}</td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-mono">
+                              {formatBaht(row.baseAmount)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-mono font-bold text-sky-700">
+                              {formatBaht(row.vatAmount)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMonthDetail(null)}
+                  className="min-h-10 px-3 text-[12px] font-semibold"
+                >
+                  ปิด
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

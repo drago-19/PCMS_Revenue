@@ -43,7 +43,7 @@ import {
 import { ExpensesManager } from "@/components/ExpensesManager";
 import { ExpenseVoucherDialog } from "@/components/ExpenseVoucherDialog";
 import { Badge } from "@/components/ui/badge";
-import { TabSelect } from "@/components/ui/tab-select";
+import { PrimaryTabGrid, SectionTabs } from "@/components/SectionTabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -1043,7 +1043,90 @@ export function AccountingManager({
       )}
       aria-busy={isPending || undefined}
     >
-      {/* Top Summary Strip across the 5 Accounting Groups */}
+      {/* แท็บหลัก (ชั้นนำทางแรก) + แถบงวดเดือนและปุ่มจัดการของแท็บนั้น */}
+      <div className="no-print flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {activeTab === "ledger" && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setEditingCoaAccount(null);
+                setManageCoaOpen(true);
+              }}
+              className="min-h-10 gap-1.5 px-3 text-[12px] font-semibold"
+            >
+              <Settings2Icon className="size-3.5 text-sky-700" />
+              บริหารผังบัญชี
+            </Button>
+          )}
+          {activeTab === "journals" && (
+            <Button
+              type="button"
+              onClick={() => {
+                const activeBookPrefix =
+                  journalBookFilter !== "all" ? journalBookFilter : "JV";
+                setInitialJvDraft({ documentPrefix: activeBookPrefix });
+                setCreateJvOpen(true);
+              }}
+              className="min-h-10 gap-1.5 bg-sky-600 px-3 text-[12px] font-bold text-white hover:bg-sky-700"
+            >
+              <PlusIcon className="size-3.5" />
+              สร้างสมุดรายวัน
+            </Button>
+          )}
+          <FlowAccountPeriodPopover
+            selectedPeriod={selectedPeriod}
+            availableYears={initialData.availableYears}
+            availableMonths={initialData.availableMonths}
+            isPending={isPending}
+            onSelectPeriod={(val) => handlePeriodChange(val)}
+          />
+        </div>
+        <PrimaryTabGrid
+          ariaLabel="เลือกมุมมองระบบบริหารบัญชี"
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+          options={[
+            {
+              value: "ledger",
+              label: "บัญชีแยกประเภท",
+              description: "ดูยอดเงินแยกแต่ละบัญชี",
+              count: initialData.categoryCounts.all,
+              icon: FolderKanbanIcon,
+            },
+            {
+              value: "journals",
+              label: "สมุดรายวัน",
+              description: "รายการบันทึกบัญชีทุกเล่ม",
+              count: initialData.journalCounts.all,
+              icon: BookOpenTextIcon,
+            },
+            {
+              value: "reports",
+              label: "รายงาน & ปิดงบ",
+              description: "งบการเงินและปิดบัญชี",
+              icon: FileBarChart2Icon,
+            },
+            {
+              value: "vat",
+              label: "ภาษีมูลค่าเพิ่ม",
+              description: "ภาษีซื้อ-ขาย ภ.พ.30",
+              icon: ScaleIcon,
+            },
+            {
+              value: "expenses",
+              label: "บิลค่าใช้จ่าย",
+              description: "บันทึก/ดูบิลจ่ายเงิน",
+              count: safeExpensesData.records?.length ?? 0,
+              icon: ReceiptIcon,
+            },
+          ]}
+        />
+      </div>
+
+      {/* แสดงสรุป 5 หมวดเฉพาะแท็บที่เกี่ยวกับงบการเงิน */}
+      {(activeTab === "ledger" || activeTab === "reports") && (
       <div className="no-print grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         <Card className="flex flex-col justify-between gap-1 border-sky-200/70 bg-gradient-to-br from-sky-50/70 to-card p-3.5">
           <div className="flex items-center justify-between gap-1">
@@ -1145,188 +1228,7 @@ export function AccountingManager({
           </div>
         </Card>
       </div>
-
-      {/* Main Navigation Bar: แถวบน = แท็บหลัก, แถวล่าง = ตัวเลือกงวด + ปุ่มควบคุม (ความสูงคงที่ทุกแท็บ) */}
-      <div className="no-print flex flex-col gap-2 rounded-2xl border border-border bg-card p-2">
-        <TabSelect
-          ariaLabel="เลือกมุมมองระบบบริหารบัญชี"
-          value={activeTab}
-          onValueChange={(v) => setActiveTab(v as typeof activeTab)}
-          options={[
-            {
-              value: "ledger",
-              label: "บัญชีแยกประเภท",
-              count: initialData.categoryCounts.all,
-            },
-            {
-              value: "journals",
-              label: "สมุดรายวัน",
-              count: initialData.journalCounts.all,
-            },
-            { value: "reports", label: "รายงาน & ปิดงบ" },
-            { value: "vat", label: "ภาษีมูลค่าเพิ่ม" },
-            {
-              value: "expenses",
-              label: "บิลค่าใช้จ่าย",
-              count: safeExpensesData.records?.length ?? 0,
-            },
-          ]}
-        />
-        <div
-          role="tablist"
-          aria-label="มุมมองระบบบริหารบัญชี"
-          className="hidden w-full items-center gap-1 lg:flex lg:w-auto lg:flex-wrap"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "ledger"}
-            onClick={() => setActiveTab("ledger")}
-            className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all",
-              activeTab === "ledger"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/50 text-foreground hover:bg-muted",
-            )}
-          >
-            <FolderKanbanIcon className="size-3.5 shrink-0" />
-            <span>บัญชีแยกประเภท</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10.5px]",
-                activeTab === "ledger"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {initialData.categoryCounts.all}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "journals"}
-            onClick={() => setActiveTab("journals")}
-            className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all",
-              activeTab === "journals"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/50 text-foreground hover:bg-muted",
-            )}
-          >
-            <BookOpenTextIcon className="size-3.5 shrink-0" />
-            <span>สมุดรายวัน</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10.5px]",
-                activeTab === "journals"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {initialData.journalCounts.all}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "reports"}
-            onClick={() => setActiveTab("reports")}
-            className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all",
-              activeTab === "reports"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/50 text-foreground hover:bg-muted",
-            )}
-          >
-            <FileBarChart2Icon className="size-3.5 shrink-0" />
-            <span>รายงาน & ปิดงบ</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "vat"}
-            onClick={() => setActiveTab("vat")}
-            className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all",
-              activeTab === "vat"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/50 text-foreground hover:bg-muted",
-            )}
-          >
-            <ScaleIcon className="size-3.5 shrink-0" />
-            <span>ภาษีมูลค่าเพิ่ม</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "expenses"}
-            onClick={() => setActiveTab("expenses")}
-            className={cn(
-              "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold whitespace-nowrap transition-all",
-              activeTab === "expenses"
-                ? "bg-sky-600 text-white shadow-xs"
-                : "bg-muted/50 text-foreground hover:bg-muted",
-            )}
-          >
-            <ReceiptIcon className="size-3.5 shrink-0" />
-            <span>บิลค่าใช้จ่าย</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10.5px]",
-                activeTab === "expenses"
-                  ? "bg-white/20 text-white"
-                  : "bg-background text-muted-foreground",
-              )}
-            >
-              {safeExpensesData.records?.length ?? 0}
-            </span>
-          </button>
-        </div>
-
-        <div className="flex w-full flex-wrap items-center gap-1.5 border-t border-border pt-2">
-          <FlowAccountPeriodPopover
-            selectedPeriod={selectedPeriod}
-            availableYears={initialData.availableYears}
-            availableMonths={initialData.availableMonths}
-            isPending={isPending}
-            onSelectPeriod={(val) => handlePeriodChange(val)}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setEditingCoaAccount(null);
-              setManageCoaOpen(true);
-            }}
-            className="min-h-10 flex-1 gap-1.5 px-2.5 text-[12px] font-semibold lg:flex-none"
-          >
-            <Settings2Icon className="size-3.5 text-sky-700" />
-            บริหารผังบัญชี
-          </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              const activeBookPrefix =
-                activeTab === "journals" && journalBookFilter !== "all"
-                  ? journalBookFilter
-                  : "JV";
-              setInitialJvDraft({
-                documentPrefix: activeBookPrefix,
-              });
-              setCreateJvOpen(true);
-            }}
-            className="min-h-10 flex-1 gap-1.5 bg-sky-600 px-2.5 text-[12px] font-bold text-white hover:bg-sky-700 lg:flex-none"
-          >
-            <PlusIcon className="size-3.5" />
-            สร้างสมุดรายวัน
-          </Button>
-        </div>
-      </div>
+      )}
 
       {/* Filter & Search Toolbar (Matching FlowAccount Screenshot 2) */}
       {(activeTab === "ledger" || activeTab === "journals") && (
@@ -1415,55 +1317,41 @@ export function AccountingManager({
 
         {/* Sub-Filter Bar: หมวดบัญชี 5 หมวด (for Ledger) OR สมุดรายวัน 5 เล่ม (for Journals) */}
         {activeTab === "ledger" ? (
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5">
-            <span className="mr-1 inline-flex items-center gap-1.5 text-[12px] font-bold text-foreground">
+          <div className="border-t border-border pt-2.5">
+            <div className="mb-1.5 inline-flex items-center gap-1.5 text-[12px] font-bold text-foreground">
               <FolderKanbanIcon className="size-3.5 text-sky-700" />
-              หมวดบัญชี:
-            </span>
-            {(
-              [
-                { key: "all", label: "หมวดหมู่ทั้งหมด", count: initialData.categoryCounts.all },
-                { key: "asset", label: "1. สินทรัพย์", count: initialData.categoryCounts.asset },
-                { key: "liability", label: "2. หนี้สิน", count: initialData.categoryCounts.liability },
-                { key: "equity", label: "3. ส่วนของผู้ถือหุ้น", count: initialData.categoryCounts.equity },
-                { key: "revenue", label: "4. รายได้", count: initialData.categoryCounts.revenue },
-                { key: "expense", label: "5. ค่าใช้จ่าย", count: initialData.categoryCounts.expense },
-              ] as { key: AccountCategoryFilter; label: string; count: number }[]
-            ).map((item) => {
-              const active = categoryFilter === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setCategoryFilter(item.key)}
-                  className={cn(
-                    "inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 text-[12px] font-semibold transition-all",
-                    active
-                      ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                      : "border-border bg-background text-foreground hover:bg-muted/60",
-                  )}
-                >
-                  <span>{item.label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px]",
-                      active
-                        ? "bg-white/20 text-white"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              );
-            })}
+              หมวดบัญชี
+            </div>
+            <SectionTabs
+              ariaLabel="กรองหมวดบัญชี"
+              value={categoryFilter}
+              onValueChange={(v) =>
+                setCategoryFilter(v as AccountCategoryFilter)
+              }
+              gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"
+              options={[
+                { value: "all", label: "หมวดหมู่ทั้งหมด", count: initialData.categoryCounts.all },
+                { value: "asset", label: "1. สินทรัพย์", count: initialData.categoryCounts.asset },
+                { value: "liability", label: "2. หนี้สิน", count: initialData.categoryCounts.liability },
+                { value: "equity", label: "3. ส่วนของผู้ถือหุ้น", count: initialData.categoryCounts.equity },
+                { value: "revenue", label: "4. รายได้", count: initialData.categoryCounts.revenue },
+                { value: "expense", label: "5. ค่าใช้จ่าย", count: initialData.categoryCounts.expense },
+              ]}
+            />
           </div>
         ) : (
-          <div className="flex flex-col gap-2 border-t border-border pt-2.5">
-            <TabSelect
+          <div className="border-t border-border pt-2.5">
+            <div className="mb-1.5 inline-flex items-center gap-1.5 text-[12px] font-bold text-foreground">
+              <BookOpenTextIcon className="size-3.5 text-sky-700" />
+              สมุดรายวัน
+            </div>
+            <SectionTabs
               ariaLabel="เลือกเล่มสมุดรายวัน"
               value={journalBookFilter}
-              onValueChange={(v) => setJournalBookFilter(v as JournalBookFilter)}
+              onValueChange={(v) =>
+                setJournalBookFilter(v as JournalBookFilter)
+              }
+              gridClassName="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6"
               options={[
                 { value: "all", label: "สมุดรายวันทั้งหมด", count: initialData.journalCounts.all },
                 { value: "JV", label: "สมุดรายวันทั่วไป", count: initialData.journalCounts.JV },
@@ -1473,49 +1361,6 @@ export function AccountingManager({
                 { value: "RV", label: "สมุดรายวันรับ", count: initialData.journalCounts.RV },
               ]}
             />
-            <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
-            <span className="mr-1 inline-flex items-center gap-1.5 text-[12px] font-bold text-foreground">
-              <BookOpenTextIcon className="size-3.5 text-sky-700" />
-              สมุดรายวัน:
-            </span>
-            {(
-              [
-                { key: "all", label: "สมุดรายวันทั้งหมด", count: initialData.journalCounts.all },
-                { key: "JV", label: "สมุดรายวันทั่วไป", count: initialData.journalCounts.JV },
-                { key: "UV", label: "สมุดรายวันซื้อ", count: initialData.journalCounts.UV },
-                { key: "SV", label: "สมุดรายวันขาย", count: initialData.journalCounts.SV },
-                { key: "PV", label: "สมุดรายวันจ่าย", count: initialData.journalCounts.PV },
-                { key: "RV", label: "สมุดรายวันรับ", count: initialData.journalCounts.RV },
-              ] as { key: JournalBookFilter; label: string; count: number }[]
-            ).map((item) => {
-              const active = journalBookFilter === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setJournalBookFilter(item.key)}
-                  className={cn(
-                    "inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 text-[12px] font-semibold transition-all",
-                    active
-                      ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                      : "border-border bg-background text-foreground hover:bg-muted/60",
-                  )}
-                >
-                  <span>{item.label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px]",
-                      active
-                        ? "bg-white/20 text-white"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              );
-            })}
-            </div>
           </div>
         )}
       </Card>

@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { TabSelect } from "@/components/ui/tab-select";
+import { SectionTabs } from "@/components/SectionTabs";
 import {
   ACCOUNT_TYPE_META,
   JOURNAL_BOOK_META,
@@ -490,108 +490,42 @@ export function AccountingReportsTab({
 
   return (
     <div className="flex flex-col gap-3.5">
-      {/* Sub-navigation bar for the 5 Financial Reports & Closing Entry */}
-      <Card className="no-print flex flex-col justify-between gap-1.5 p-2 lg:flex-row lg:items-center">
-        <TabSelect
-          ariaLabel="เลือกรายงาน"
-          value={subTab}
-          onValueChange={(v) => setSubTab(v as typeof subTab)}
-          options={[
-            { value: "trial_balance", label: "งบทดลอง" },
-            { value: "income_statement", label: "งบกำไรขาดทุน" },
-            { value: "balance_sheet", label: "งบฐานะการเงิน" },
-            {
-              value: "movements",
-              label: "รายการเคลื่อนไหว",
-              count: movementLines.length,
-            },
-            { value: "closing", label: "ปิดงบบัญชี รายได้และค่าใช้จ่าย" },
-          ]}
-        />
-        <div className="hidden flex-wrap items-center gap-1 lg:flex">
-          <button
-            type="button"
-            onClick={() => setSubTab("trial_balance")}
-            className={cn(
-              "inline-flex h-9 min-h-[36px] items-center gap-1 rounded-[10px] border px-2 py-1 text-[11.5px] font-bold whitespace-nowrap transition-all",
-              subTab === "trial_balance"
-                ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                : "border-border bg-background text-foreground hover:bg-muted/60",
-            )}
-          >
-            <ScaleIcon className="size-3.5 shrink-0" />
-            <span>งบทดลอง</span>
-          </button>
+      {/* แท็บย่อยของรายงาน & ปิดงบ (ชั้นที่ 2) */}
+      <SectionTabs
+        ariaLabel="เลือกรายงาน"
+        value={subTab}
+        onValueChange={(v) => setSubTab(v as typeof subTab)}
+        gridClassName="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+        options={[
+          { value: "trial_balance", label: "งบทดลอง", icon: ScaleIcon },
+          {
+            value: "income_statement",
+            label: "งบกำไรขาดทุน",
+            icon: TrendingUpIcon,
+          },
+          {
+            value: "balance_sheet",
+            label: "งบฐานะการเงิน",
+            icon: LandmarkIcon,
+          },
+          {
+            value: "movements",
+            label: "รายการเคลื่อนไหว",
+            count: movementLines.length,
+            icon: ActivityIcon,
+          },
+          {
+            value: "closing",
+            label: "ปิดงบบัญชี รายได้และค่าใช้จ่าย",
+            icon: LockKeyholeIcon,
+          },
+        ]}
+      />
 
-          <button
-            type="button"
-            onClick={() => setSubTab("income_statement")}
-            className={cn(
-              "inline-flex h-9 min-h-[36px] items-center gap-1 rounded-[10px] border px-2 py-1 text-[11.5px] font-bold whitespace-nowrap transition-all",
-              subTab === "income_statement"
-                ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                : "border-border bg-background text-foreground hover:bg-muted/60",
-            )}
-          >
-            <TrendingUpIcon className="size-3.5 shrink-0" />
-            <span>งบกำไรขาดทุน</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("balance_sheet")}
-            className={cn(
-              "inline-flex h-9 min-h-[36px] items-center gap-1 rounded-[10px] border px-2 py-1 text-[11.5px] font-bold whitespace-nowrap transition-all",
-              subTab === "balance_sheet"
-                ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                : "border-border bg-background text-foreground hover:bg-muted/60",
-            )}
-          >
-            <LandmarkIcon className="size-3.5 shrink-0" />
-            <span>งบฐานะการเงิน</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("movements")}
-            className={cn(
-              "inline-flex h-9 min-h-[36px] items-center gap-1 rounded-[10px] border px-2 py-1 text-[11.5px] font-bold whitespace-nowrap transition-all",
-              subTab === "movements"
-                ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                : "border-border bg-background text-foreground hover:bg-muted/60",
-            )}
-          >
-            <ActivityIcon className="size-3.5 shrink-0" />
-            <span>รายการเคลื่อนไหว</span>
-            <span
-              className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px]",
-                subTab === "movements"
-                  ? "bg-white/20 text-white"
-                  : "bg-muted text-muted-foreground",
-              )}
-            >
-              {movementLines.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab("closing")}
-            className={cn(
-              "inline-flex h-9 min-h-[36px] items-center gap-1 rounded-[10px] border px-2 py-1 text-[11.5px] font-bold whitespace-nowrap transition-all",
-              subTab === "closing"
-                ? "border-sky-600 bg-sky-600 text-white shadow-xs"
-                : "border-border bg-background text-foreground hover:bg-muted/60",
-            )}
-          >
-            <LockKeyholeIcon className="size-3.5 shrink-0" />
-            <span>ปิดงบบัญชี รายได้และค่าใช้จ่าย</span>
-          </button>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-1">
-          <label className="inline-flex h-9 min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-card px-2 py-1 text-[11.5px] font-semibold whitespace-nowrap text-foreground shadow-xs transition-colors hover:bg-muted/40">
+      {/* แถบเครื่องมือรายงาน */}
+      <div className="no-print flex flex-col gap-2 rounded-2xl border border-border bg-card p-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-background px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-muted/40">
             <input
               type="checkbox"
               checked={includeDrafts}
@@ -601,7 +535,7 @@ export function AccountingReportsTab({
             แสดงรายการร่าง
           </label>
 
-          <label className="inline-flex h-9 min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-card px-2 py-1 text-[11.5px] font-semibold whitespace-nowrap text-foreground shadow-xs transition-colors hover:bg-muted/40">
+          <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-[10px] border border-border bg-background px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap text-foreground transition-colors hover:bg-muted/40">
             <input
               type="checkbox"
               checked={hideZeroRows}
@@ -610,12 +544,14 @@ export function AccountingReportsTab({
             />
             ซ่อนยอด 0.00
           </label>
+        </div>
 
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:items-center">
           <Button
             type="button"
             variant="outline"
             onClick={handleExportReportCsv}
-            className="h-9 min-h-[36px] gap-1 px-2 text-[11.5px] font-semibold"
+            className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <DownloadIcon className="size-3.5 text-emerald-700" />
             ดาวน์โหลด
@@ -625,13 +561,13 @@ export function AccountingReportsTab({
             type="button"
             variant="outline"
             onClick={() => window.print()}
-            className="no-print h-9 min-h-[36px] gap-1 px-2 text-[11.5px] font-semibold"
+            className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <PrinterIcon className="size-3.5" />
             พิมพ์
           </Button>
         </div>
-      </Card>
+      </div>
 
       {/* Report 1: Trial Balance */}
       {subTab === "trial_balance" && (
