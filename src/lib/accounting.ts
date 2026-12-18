@@ -565,6 +565,137 @@ export async function createManualJournalEntry(
   return withTransaction((client) => runInsert(client));
 }
 
+export interface SaveExpenseVoucherOverrideInput
+  extends Omit<CreateManualJournalInput, "journalType" | "documentPrefix"> {
+  /** รหัสใบสำคัญอัตโนมัติของบิล: uv-<expenseId> หรือ pv-<expenseId> */
+  overrideVoucherId: string;
+  documentNo: string;
+  journalType: "UV" | "PV";
+}
+
+/**
+ * บันทึกใบสำคัญที่แก้ไขเองทับใบสำคัญอัตโนมัติของบิล (เลขที่เอกสารเดิม)
+ * getAccountingOverview จะข้ามใบอัตโนมัติเมื่อมีใบสำคัญสมุดรายวันเลขเดียวกันอยู่แล้ว
+ */
+export async function saveExpenseVoucherOverride(
+  input: SaveExpenseVoucherOverrideInput,
+  db?: Queryable,
+): Promise<JournalVoucher> {
+  const match = /^(uv|pv)-(\d+)$/.exec(input.overrideVoucherId || "");
+  if (!match) {
+    throw new Error("ไม่พบใบสำคัญต้นทางของบิล");
+  }
+  const expectedType = match[1] === "uv" ? "UV" : "PV";
+  if (input.journalType !== expectedType) {
+    throw new Error("ประเภทสมุดรายวันไม่ตรงกับใบสำคัญ");
+  }
+  const documentNo = String(input.documentNo || "").trim().toUpperCase();
+  if (
+    !/^(UV|PV)\d{8,}$/.test(documentNo) ||
+    !documentNo.startsWith(expectedType)
+  ) {
+    throw new Error("เลขที่เอกสารไม่ถูกต้อง");
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.entryDate)) {
+    throw new Error("รูปแบบวันที่ไม่ถูกต้อง (ต้องเป็น YYYY-MM-DD)");
+  }
+
+  const cleanedLines: JournalEntryLine[] = (input.lines || [])
+    .map((l) => ({
+      accountCode: String(l.accountCode || "").trim(),
+      accountName: String(l.accountName || "").trim(),
+      debit: round2(Number(l.debit || 0)),
+      credit: round2(Number(l.credit || 0)),
+      memo: String(l.memo || "").trim().slice(0, 240),
+    }))
+    .filter((l) => l.accountCode !== "" && (l.debit > 0 || l.credit > 0));
+
+  const validation = validateJournalEntryLines(cleanedLines);
+  if (!validation.valid) {
+    throw new Error(validation.error || "รายการเดบิต/เครดิตไม่สมดุล");
+  }
+
+  const yearMonth =
+    input.taxMonth && /^\d{4}-\d{2}$/.test(input.taxMonth)
+      ? input.taxMonth
+      : input.entryDate.slice(0, 7);
+  const description =
+    String(input.description || "").trim().slice(0, 240) ||
+    `ใบสำคัญ${expectedType}`;
+  const contactName = String(input.contactName || "").trim().slice(0, 160);
+  const referenceNo = String(input.referenceNo || "").trim().slice(0, 80);
+  const remarks = String(input.remarks || "").trim().slice(0, 500);
+  const status = normalizeJournalStatus(input.status || "approved");
+
+  const runSave = async (targetDb: Queryable) => {
+    const existing = await queryOne<{ id: number }>(
+      `SELECT id FROM journal_entries
+        WHERE document_no = $1 AND journal_type = $2
+        LIMIT 1`,
+      [documentNo, expectedType],
+      targetDb,
+    );
+    const row = existing
+      ? await queryOne<Record<string, unknown>>(
+          `UPDATE journal_entries
+              SET entry_date = $1, year_month = $2, contact_name = $3,
+                  reference_no = $4, description = $5, remarks = $6,
+                  total_debit = $7, total_credit = $8, status = $9,
+                  lines_json = $10::jsonb, updated_at = NOW()
+            WHERE id = $11
+            RETURNING *`,
+          [
+            input.entryDate,
+            yearMonth,
+            contactName,
+            referenceNo,
+            description,
+            remarks,
+            validation.totalDebit,
+            validation.totalCredit,
+            status,
+            JSON.stringify(cleanedLines),
+            existing.id,
+          ],
+          targetDb,
+        )
+      : await queryOne<Record<string, unknown>>(
+          `INSERT INTO journal_entries (
+             document_no, journal_type, entry_date, year_month,
+             contact_name, reference_no, description, remarks,
+             total_debit, total_credit, status, lines_json
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+           RETURNING *`,
+          [
+            documentNo,
+            expectedType,
+            input.entryDate,
+            yearMonth,
+            contactName,
+            referenceNo,
+            description,
+            remarks,
+            validation.totalDebit,
+            validation.totalCredit,
+            status,
+            JSON.stringify(cleanedLines),
+          ],
+          targetDb,
+        );
+    if (!row) {
+      throw new Error("ไม่สามารถบันทึกสมุดรายวันได้");
+    }
+    monthlySalesAggCache.clear();
+    return mapManualJournalRow(row);
+  };
+
+  if (db) {
+    return runSave(db);
+  }
+  return withTransaction((client) => runSave(client));
+}
+
 export async function updateManualJournalStatus(
   id: number,
   status: JournalEntryStatus,
@@ -1048,6 +1179,12 @@ export async function getAccountingOverview(
 
   // 3. Purchase Journal (UV) & Payment Journal (PV) from Expense Records (EXP...) entered by user
   // บิลค่าใช้จ่ายต้องลงสมุดรายวันและงบการเงินเสมอ (ไม่มีสวิตช์ปิดแล้ว)
+  // ถ้ามีใบสำคัญที่แก้ไขเองเลขที่เอกสารเดียวกันแล้ว ให้ใช้ใบนั้นแทนใบอัตโนมัติ
+  const manualVoucherKeys = new Set(
+    journals
+      .filter((v) => v.status !== "void")
+      .map((v) => `${v.journalType}:${v.documentNo}`),
+  );
   for (const exp of expenseRecords) {
     const expAccountCode =
       exp.categoryAccountCode.trim() &&
@@ -1072,6 +1209,8 @@ export async function getAccountingOverview(
           : "approved";
 
     const docSuffix = exp.documentNo.replace(/^EXP/, "");
+    const skipAutoUv = manualVoucherKeys.has(`UV:UV${docSuffix}`);
+    const skipAutoPv = manualVoucherKeys.has(`PV:PV${docSuffix}`);
 
     // UV: สมุดรายวันซื้อ (ตั้งค่าใช้จ่าย + ภาษีซื้อ คู่กับ เจ้าหนี้การค้า)
     // บิลที่มีหลายรายการย่อย → เดบิตแยกบรรทัดตามรายการ (บัญชี/หมวดของรายการนั้น + ยอดก่อน VAT ตามสัดส่วน)
@@ -1146,7 +1285,7 @@ export async function getAccountingOverview(
       memo: `ตั้งเจ้าหนี้ ${exp.vendorName || "ผู้จำหน่ายทั่วไป"} (${exp.documentNo})`,
     });
 
-    journals.push({
+    if (!skipAutoUv) journals.push({
       id: `uv-${exp.id}`,
       documentNo: `UV${docSuffix}`,
       journalType: "UV",
@@ -1212,7 +1351,7 @@ export async function getAccountingOverview(
         });
       }
 
-      journals.push({
+      if (!skipAutoPv) journals.push({
         id: `pv-${exp.id}`,
         documentNo: `PV${docSuffix}`,
         journalType: "PV",

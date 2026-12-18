@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import {
   createManualJournalEntry,
   deleteManualJournalEntry,
+  saveExpenseVoucherOverride,
   updateManualJournalEntry,
   updateManualJournalStatus,
   type JournalBookType,
@@ -47,6 +48,29 @@ export async function POST(request: Request) {
   });
 
   try {
+    const overrideVoucherId = body.overrideVoucherId
+      ? String(body.overrideVoucherId)
+      : "";
+    if (overrideVoucherId) {
+      const voucher = await saveExpenseVoucherOverride({
+        overrideVoucherId,
+        documentNo: String(body.documentNo || ""),
+        journalType: String(body.journalType || "UV") === "PV" ? "PV" : "UV",
+        entryDate: String(body.entryDate || ""),
+        taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
+        contactName: String(body.contactName || ""),
+        referenceNo: String(body.referenceNo || ""),
+        description: String(body.description || ""),
+        remarks: String(body.remarks || ""),
+        status: (body.status as JournalEntryStatus) || "approved",
+        lines,
+      });
+      revalidatePath("/accounting");
+      return Response.json(
+        { ok: true, voucher, requestId: auth.requestId },
+        { status: 200, headers: { "x-request-id": auth.requestId } },
+      );
+    }
     const rawPrefix = String(body.documentPrefix || body.journalType || "JV")
       .trim()
       .toUpperCase();

@@ -823,7 +823,10 @@ export function JournalVoucherDetailDialog({
                 </SelectContent>
               </Select>
             )}
-            {voucher.sourceType === "manual" && onEdit && (
+            {(voucher.sourceType === "manual" ||
+              voucher.sourceType === "expense_purchase" ||
+              voucher.sourceType === "expense_payment") &&
+              onEdit && (
               <Button
                 type="button"
                 variant="outline"
@@ -904,6 +907,8 @@ export type JournalDocPrefix = "JV" | "OP" | "UV" | "SV" | "PV" | "RV";
 export interface InitialJournalDraft {
   editId?: number;
   editDocumentNo?: string;
+  /** แก้ใบสำคัญอัตโนมัติของบิล (uv-<id> / pv-<id>) โดยบันทึกทับเลขที่เอกสารเดิม */
+  overrideVoucherId?: string;
   documentPrefix?: JournalDocPrefix;
   entryDate?: string;
   /** เดือนที่ใช้ภาษี (YYYY-MM) */
@@ -1234,13 +1239,16 @@ export function CreateManualJournalDialog({
 
     setSaving(true);
     try {
-      const isEdit = Boolean(initialDraft?.editId);
+      const isOverride = Boolean(initialDraft?.overrideVoucherId);
+      const isEdit = Boolean(initialDraft?.editId) && !isOverride;
       const journalType = documentPrefix === "OP" ? "JV" : documentPrefix;
       const res = await fetch("/api/accounting/journals", {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: initialDraft?.editId,
+          overrideVoucherId: initialDraft?.overrideVoucherId,
+          documentNo: isOverride ? initialDraft?.editDocumentNo : undefined,
           entryDate,
           taxMonth,
           journalType,
@@ -1258,7 +1266,7 @@ export function CreateManualJournalDialog({
         throw new Error(data.error || "บันทึกสมุดรายวันไม่สำเร็จ");
       }
       toast.success(
-        isEdit
+        isEdit || isOverride
           ? `แก้ไขเอกสาร ${initialDraft?.editDocumentNo || data.voucher?.documentNo || ""} สำเร็จ`
           : `บันทึกสมุดรายวัน ${data.voucher?.documentNo || ""} สำเร็จ`,
       );
@@ -1281,7 +1289,7 @@ export function CreateManualJournalDialog({
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-[920px]">
         <DialogHeader className="pr-12">
           <DialogTitle className="text-[18px] font-bold">
-            {initialDraft?.editId
+            {initialDraft?.editId || initialDraft?.overrideVoucherId
               ? `แก้ไขใบสำคัญสมุดรายวัน #${initialDraft.editDocumentNo || ""}`
               : "สร้างใบสำคัญสมุดรายวัน"}
           </DialogTitle>
@@ -1398,6 +1406,7 @@ export function CreateManualJournalDialog({
               </label>
               <Select
                 value={documentPrefix}
+                disabled={Boolean(initialDraft?.overrideVoucherId)}
                 onValueChange={(val) =>
                   setDocumentPrefix(val as JournalDocPrefix)
                 }

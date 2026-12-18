@@ -34,8 +34,13 @@ export function buildInputVatRows(
   const rows: InputVatRow[] = [];
   const coveredExpenseIds = new Set<number>();
   const recordsById = new Map<number, ExpenseRecord>();
+  const recordsByUvDocNo = new Map<string, ExpenseRecord>();
   for (const rec of expenseRecords) {
     recordsById.set(rec.id, rec);
+    recordsByUvDocNo.set(
+      `UV${rec.documentNo.replace(/^EXP/i, "")}`,
+      rec,
+    );
   }
 
   for (const voucher of journals) {
@@ -53,7 +58,7 @@ export function buildInputVatRows(
     const linkedMatch = /^uv-(\d+)$/.exec(voucher.id);
     const rec = linkedMatch
       ? recordsById.get(Number(linkedMatch[1]))
-      : undefined;
+      : recordsByUvDocNo.get(voucher.documentNo);
     if (rec) coveredExpenseIds.add(rec.id);
 
     const expenseLine = voucher.lines.find(
