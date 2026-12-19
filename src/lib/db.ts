@@ -8,7 +8,7 @@ import {
 import { seedSessionCutoffs } from "./session-revocation";
 
 // เวอร์ชัน schema — ต้อง bump ทุกครั้งที่เพิ่ม/แก้ DDL ไม่งั้นระบบจะข้ามการสร้างตาราง
-const SCHEMA_VERSION = "2026-12-16-v85";
+const SCHEMA_VERSION = "2026-12-19-v86";
 
 /**
  * เทียบเวอร์ชัน schema รูปแบบ 2026-11-18-v77 — คืน > 0 เมื่อ a ใหม่กว่า b
@@ -1404,6 +1404,7 @@ ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS attachment_name TEXT;
 ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 -- วันที่ใช้: เดือนที่บิลค่าใช้จ่ายถูกบันทึกเข้า (YYYY-MM-DD, '' = ยังไม่กำหนด → ใช้เดือนของวันที่เอกสาร)
 ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS use_date TEXT NOT NULL DEFAULT '';
+ALTER TABLE expense_records ADD COLUMN IF NOT EXISTS record_kind TEXT NOT NULL DEFAULT 'expense';
 
 -- รายการย่อยในบิลเดียว: 1 บิล มีได้หลายรายการ (หมวดหมู่ + รายละเอียด + จำนวนเงินตั้งต้น)
 CREATE TABLE IF NOT EXISTS expense_record_items (

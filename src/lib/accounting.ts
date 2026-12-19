@@ -599,7 +599,7 @@ export async function saveExpenseVoucherOverride(
   const validDocNo =
     expectedType === "SV"
       ? /^SV\d{6}-[A-Z0-9]+$/.test(documentNo)
-      : /^(UV|PV)\d{8,}$/.test(documentNo);
+      : /^(UV|PV)(CN)?\d{8,}$/.test(documentNo);
   if (!validDocNo || !documentNo.startsWith(expectedType)) {
     throw new Error("เลขที่เอกสารไม่ถูกต้อง");
   }
@@ -1044,6 +1044,7 @@ export async function getAccountingOverview(
             parsedPeriod.mode === "date_range"
               ? { start: parsedPeriod.start!, end: parsedPeriod.end! }
               : undefined,
+          recordKind: "all" as const,
         },
       );
     const q4 = () =>
@@ -1217,9 +1218,13 @@ export async function getAccountingOverview(
           ? "pending"
           : "approved";
 
-    const docSuffix = exp.documentNo.replace(/^EXP/, "");
-    const skipAutoUv = manualVoucherKeys.has(`UV:UV${docSuffix}`);
-    const skipAutoPv = manualVoucherKeys.has(`PV:PV${docSuffix}`);
+    const isCreditNote = exp.recordKind === "credit_note";
+    const rawDocSuffix = exp.documentNo.replace(/^(EXP|CN)/i, "");
+    const docSuffix = isCreditNote ? `CN${rawDocSuffix}` : rawDocSuffix;
+    const uvDocNo = `UV${docSuffix}`;
+    const pvDocNo = `PV${docSuffix}`;
+    const skipAutoUv = manualVoucherKeys.has(`UV:${uvDocNo}`);
+    const skipAutoPv = manualVoucherKeys.has(`PV:${pvDocNo}`);
 
     // UV: สมุดรายวันซื้อ (ตั้งค่าใช้จ่าย + ภาษีซื้อ คู่กับ เจ้าหนี้การค้า)
     // บิลที่มีหลายรายการย่อย → เดบิตแยกบรรทัดตามรายการ (บัญชี/หมวดของรายการนั้น + ยอดก่อน VAT ตามสัดส่วน)
@@ -1294,19 +1299,30 @@ export async function getAccountingOverview(
       memo: `ตั้งเจ้าหนี้ ${exp.vendorName || "ผู้จำหน่ายทั่วไป"} (${exp.documentNo})`,
     });
 
+    if (isCreditNote) {
+      for (const line of uvLines) {
+        const d = line.debit;
+        line.debit = line.credit;
+        line.credit = d;
+      }
+    }
+
     if (!skipAutoUv) journals.push({
       id: `uv-${exp.id}`,
-      documentNo: `UV${docSuffix}`,
+      documentNo: uvDocNo,
       journalType: "UV",
       entryDate: exp.entryDate,
       yearMonth: exp.yearMonth,
       contactName: exp.vendorName || "ผู้จำหน่ายทั่วไป",
       referenceNo: exp.taxInvoiceNo || exp.documentNo,
-      description:
+      description: `${isCreditNote ? "ใบลดหนี้: " : ""}${
         exp.items.length > 1
           ? `${exp.items[0].title || exp.categoryName} และอีก ${exp.items.length - 1} รายการ (${exp.documentNo})`
-          : `${exp.title || exp.categoryName} (${exp.documentNo})`,
-      remarks: exp.note || `เชื่อมอัตโนมัติจากบิลรายจ่าย ${exp.documentNo}`,
+          : `${exp.title || exp.categoryName} (${exp.documentNo})`
+      }`,
+      remarks:
+        exp.note ||
+        `เชื่อมอัตโนมัติจาก${isCreditNote ? "ใบลดหนี้" : "บิลรายจ่าย"} ${exp.documentNo}`,
       totalDebit: totalAmount,
       totalCredit: totalAmount,
       status,
@@ -1360,16 +1376,26 @@ export async function getAccountingOverview(
         });
       }
 
+      if (isCreditNote) {
+        for (const line of pvLines) {
+          const d = line.debit;
+          line.debit = line.credit;
+          line.credit = d;
+        }
+      }
+
       if (!skipAutoPv) journals.push({
         id: `pv-${exp.id}`,
-        documentNo: `PV${docSuffix}`,
+        documentNo: pvDocNo,
         journalType: "PV",
         entryDate: exp.entryDate,
         yearMonth: exp.yearMonth,
         contactName: exp.vendorName || "ผู้จำหน่ายทั่วไป",
         referenceNo: exp.documentNo,
-        description: `จ่ายชำระเงิน: ${exp.title || exp.categoryName} (${exp.documentNo})`,
-        remarks: exp.note || `เชื่อมอัตโนมัติจากการจ่ายชำระบิล ${exp.documentNo}`,
+        description: `${isCreditNote ? "รับคืนเงินจากใบลดหนี้: " : "จ่ายชำระเงิน: "}${exp.title || exp.categoryName} (${exp.documentNo})`,
+        remarks:
+          exp.note ||
+          `เชื่อมอัตโนมัติจาก${isCreditNote ? "การรับคืนใบลดหนี้" : "การจ่ายชำระบิล"} ${exp.documentNo}`,
         totalDebit: totalAmount,
         totalCredit: totalAmount,
         status: exp.paymentStatus === "void" ? "void" : "approved",

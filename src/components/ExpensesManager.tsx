@@ -154,6 +154,8 @@ interface ExpensesManagerProps {
   onViewBillAccounting?: (rec: ExpenseRecord) => void;
   /** ปุ่มเลือกช่วงเวลาของหน้าบัญชี (แสดงในแถบเครื่องมือ) */
   periodControl?: React.ReactNode;
+  /** ประเภทเอกสาร: บิลค่าใช้จ่าย (expense) หรือ ใบลดหนี้ (credit_note) */
+  recordKind?: "expense" | "credit_note";
 }
 
 export function ExpensesManager({
@@ -165,7 +167,10 @@ export function ExpensesManager({
   onEditRecordRequestHandled,
   onViewBillAccounting,
   periodControl,
+  recordKind = "expense",
 }: ExpensesManagerProps) {
+  const isCreditNote = recordKind === "credit_note";
+  const docLabel = isCreditNote ? "ใบลดหนี้" : "บิลค่าใช้จ่าย";
   const router = useRouter();
   const [, startTransition] = useTransition();
 
@@ -435,7 +440,11 @@ export function ExpensesManager({
 
   const refreshData = async (year: string) => {
     try {
-      const url = year === "all" ? "/api/expenses" : `/api/expenses?year=${year}`;
+      const kindParam = isCreditNote ? "&kind=credit_note" : "";
+      const url =
+        year === "all"
+          ? `/api/expenses?kind=${recordKind}`
+          : `/api/expenses?year=${year}&kind=${recordKind}`;
       const res = await fetch(url);
       const json = await res.json();
       if (json.ok) {
@@ -638,6 +647,7 @@ export function ExpensesManager({
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          recordKind,
           entryDate: values.entryDate,
           useDate: values.useDate || "",
           categoryId: items[0].categoryId,
@@ -773,7 +783,7 @@ export function ExpensesManager({
   const loadMonthRecords = async (ym: string, categoryId?: number) => {
     setLoadingSheet(true);
     try {
-      let url = `/api/expenses/records?yearMonth=${ym}`;
+      let url = `/api/expenses/records?yearMonth=${ym}&kind=${recordKind}`;
       if (categoryId) {
         url += `&categoryId=${categoryId}`;
       }
@@ -943,7 +953,7 @@ export function ExpensesManager({
               onClick={() => openCreateRecordModal()}
             >
               <PlusIcon className="size-4" />
-              สร้างบิลรายจ่ายใหม่
+              สร้าง{docLabel}ใหม่
             </Button>
           </div>
         </div>
@@ -1927,6 +1937,7 @@ export function ExpensesManager({
 
       {/* Dialog: Create / Edit Accounting Expense Record */}
       <ExpenseRecordFormDialog
+        recordKind={recordKind}
         open={addRecordOpen}
         onOpenChange={setAddRecordOpen}
         categories={categories}

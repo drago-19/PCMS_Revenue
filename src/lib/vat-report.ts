@@ -37,8 +37,11 @@ export function buildInputVatRows(
   const recordsByUvDocNo = new Map<string, ExpenseRecord>();
   for (const rec of expenseRecords) {
     recordsById.set(rec.id, rec);
+    const rawSuffix = rec.documentNo.replace(/^(EXP|CN)/i, "");
     recordsByUvDocNo.set(
-      `UV${rec.documentNo.replace(/^EXP/i, "")}`,
+      rec.recordKind === "credit_note"
+        ? `UVCN${rawSuffix}`
+        : `UV${rawSuffix}`,
       rec,
     );
   }
@@ -53,8 +56,11 @@ export function buildInputVatRows(
           0,
         ),
     );
-    if (vat <= 0) continue;
-    const base = round2(Math.max(0, voucher.totalDebit - vat));
+    if (vat === 0) continue;
+    const base =
+      vat > 0
+        ? round2(Math.max(0, voucher.totalDebit - vat))
+        : round2(-Math.max(0, voucher.totalCredit + vat));
     const linkedMatch = /^uv-(\d+)$/.exec(voucher.id);
     const rec = linkedMatch
       ? recordsById.get(Number(linkedMatch[1]))
@@ -88,9 +94,12 @@ export function buildInputVatRows(
   for (const rec of expenseRecords) {
     if (rec.paymentStatus === "void") continue;
     if (coveredExpenseIds.has(rec.id)) continue;
-    const vat = round2(rec.vatAmount);
-    if (vat <= 0) continue;
-    const base = round2(rec.subtotalAmount || rec.amount - rec.vatAmount);
+    const sign = rec.recordKind === "credit_note" ? -1 : 1;
+    const vat = round2(sign * rec.vatAmount);
+    if (vat === 0) continue;
+    const base = round2(
+      sign * (rec.subtotalAmount || rec.amount - rec.vatAmount),
+    );
     rows.push({
       id: `exp-${rec.id}`,
       source: "expense",

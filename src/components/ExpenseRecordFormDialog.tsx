@@ -129,6 +129,7 @@ interface ExpenseRecordFormDialogProps {
     name: string,
     accountCode: string,
   ) => Promise<ExpenseCategory | null>;
+  recordKind?: "expense" | "credit_note";
 }
 
 export function ExpenseRecordFormDialog({
@@ -140,7 +141,9 @@ export function ExpenseRecordFormDialog({
   saving,
   onSubmit,
   onQuickCreateCategory,
+  recordKind = "expense",
 }: ExpenseRecordFormDialogProps) {
+  const isCreditNote = recordKind === "credit_note";
   // 1 บิล = ใบเดียว มีหลายรายการย่อย (items) ข้างใน — ยอด/VAT/WHT คิดจากผลรวมรายการ
   const [form, setForm] = useState<ExpenseRecordFormValues>(initialValues);
   const [activeItemIdx, setActiveItemIdx] = useState(0);
@@ -380,8 +383,8 @@ export function ExpenseRecordFormDialog({
         <DialogHeader className="pr-12">
           <DialogTitle className="text-slate-900 font-bold text-base">
             {editingRecord
-              ? `แก้ไขเอกสารค่าใช้จ่าย · ${editingRecord.documentNo}`
-              : "สร้างบิลค่าใช้จ่ายใหม่ (ออกเลขเอกสารอัตโนมัติ)"}
+              ? `แก้ไข${isCreditNote ? "ใบลดหนี้" : "เอกสารค่าใช้จ่าย"} · ${editingRecord.documentNo}`
+              : `สร้าง${isCreditNote ? "ใบลดหนี้" : "บิลค่าใช้จ่าย"}ใหม่ (ออกเลขเอกสารอัตโนมัติ)`}
           </DialogTitle>
           <DialogDescription className="text-slate-500 text-xs">
             บันทึกข้อมูลผู้จำหน่าย หมวดหมู่ค่าใช้จ่าย ภาษีซื้อ 7% หัก ณ
@@ -1062,6 +1065,8 @@ export function ExpenseRecordFormDialog({
                 </>
               ) : editingRecord ? (
                 "บันทึกการแก้ไขเอกสาร"
+              ) : isCreditNote ? (
+                "บันทึกใบลดหนี้"
               ) : (
                 "บันทึกบิลค่าใช้จ่าย"
               )}

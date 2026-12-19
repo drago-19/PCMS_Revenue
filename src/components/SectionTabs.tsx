@@ -30,7 +30,10 @@ export function PrimaryTabGrid({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="no-print grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+      className={cn(
+        "no-print grid grid-cols-2 gap-2 sm:grid-cols-3",
+        options.length > 5 ? "lg:grid-cols-6" : "lg:grid-cols-5",
+      )}
     >
       {options.map((option) => {
         const Icon = option.icon;
@@ -43,7 +46,8 @@ export function PrimaryTabGrid({
             aria-selected={active}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "flex min-h-[80px] w-full flex-col items-start gap-2 rounded-2xl border p-3 text-left transition-all outline-none last:col-span-2 focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:last:col-span-1",
+              "flex min-h-[80px] w-full flex-col items-start gap-2 rounded-2xl border p-3 text-left transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
+              options.length % 2 === 1 && "last:col-span-2 sm:last:col-span-1",
               active
                 ? "border-sky-600 bg-sky-600 text-white shadow-sm"
                 : "border-border bg-card text-foreground hover:border-sky-300 hover:bg-sky-50/60",

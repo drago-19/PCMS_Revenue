@@ -330,13 +330,17 @@ function mapExpenseRecordRow(
   const id = Number(r.id);
   const entryDate = String(r.entry_date || "");
   const amount = Number(r.amount || 0);
+  const recordKind: "expense" | "credit_note" =
+    r.record_kind === "credit_note" ? "credit_note" : "expense";
+  const docPrefix = recordKind === "credit_note" ? "CN" : "EXP";
   const docNo =
     String(r.document_no || "").trim() ||
-    `EXP${entryDate.replace(/-/g, "")}${String(id).padStart(4, "0")}`;
+    `${docPrefix}${entryDate.replace(/-/g, "")}${String(id).padStart(4, "0")}`;
 
   return {
     id,
     documentNo: docNo,
+    recordKind,
     entryDate,
     useDate: String(r.use_date || ""),
     yearMonth: String(r.year_month || entryDate.slice(0, 7)),
@@ -393,10 +397,18 @@ export async function listExpenseRecords(
     withoutUseDate?: boolean;
     /** เฉพาะบิลที่วันที่ใช้อยู่ในเดือน YYYY-MM (ไม่รวมบิลที่ยกเลิก) */
     useDateMonth?: string;
+    /** ประเภทเอกสาร: expense = บิลค่าใช้จ่าย, credit_note = ใบลดหนี้, all = ทั้งหมด */
+    recordKind?: "expense" | "credit_note" | "all";
   },
 ): Promise<ExpenseRecord[]> {
   const whereClauses: string[] = [];
   const params: unknown[] = [];
+
+  const kindFilter = options?.recordKind ?? "expense";
+  if (kindFilter !== "all") {
+    params.push(kindFilter);
+    whereClauses.push(`r.record_kind = $${params.length}`);
+  }
 
   if (options?.dateRange) {
     const { start, end } = options.dateRange;
@@ -465,7 +477,7 @@ export async function listExpenseRecords(
     whereClauses.length > 0 ? `WHERE ${whereClauses.join(" AND ")}` : "";
 
   const rows = await query<Record<string, unknown>>(
-    `SELECT r.id, r.document_no, r.entry_date, r.use_date, r.year_month, r.category_id,
+    `SELECT r.id, r.document_no, r.record_kind, r.entry_date, r.use_date, r.year_month, r.category_id,
             c.name AS category_name, c.account_code AS category_account_code, c.color AS category_color,
             r.amount, r.subtotal_amount, r.vat_type, r.vat_amount,
             r.wht_rate, r.wht_amount, r.net_paid_amount,
@@ -543,6 +555,7 @@ export function computeExpenseLedgerStats(
 export async function getExpensesOverview(
   yearFilter?: string,
   db?: Queryable,
+  recordKind: "expense" | "credit_note" = "expense",
 ): Promise<ExpensesOverviewData> {
   const hasYearFilter = Boolean(yearFilter && yearFilter !== "all");
   const runExpQueries = async () => {
@@ -572,19 +585,22 @@ export async function getExpensesOverview(
            WHERE x.record_id = i.record_id
          ) tot ON true
          WHERE COALESCE(r.payment_status, 'paid') <> 'void'
+           AND r.record_kind = $1
          GROUP BY r.year_month, i.category_id`,
-        [],
+        [recordKind],
         db,
       );
     const q5 = () =>
       listExpenseRecords(undefined, undefined, db, {
         year: yearFilter,
         limit: 1000,
+        recordKind,
       });
     const q7 = () =>
       listExpenseRecords(undefined, undefined, db, {
         withoutUseDate: true,
         limit: 2000,
+        recordKind,
       });
     const q8 = () =>
       query<Record<string, unknown>>(
@@ -594,9 +610,10 @@ export async function getExpensesOverview(
          FROM expense_records
          WHERE COALESCE(use_date, '') <> ''
            AND COALESCE(payment_status, 'paid') <> 'void'
+           AND record_kind = $1
          GROUP BY 1
          ORDER BY 1`,
-        [],
+        [recordKind],
         db,
       );
     const q6 = () =>
@@ -613,8 +630,9 @@ export async function getExpensesOverview(
            SUM(CASE WHEN COALESCE(payment_status, 'paid') <> 'void' AND COALESCE(wht_amount, 0) > 0 THEN 1 ELSE 0 END)::int AS wht_record_count,
            ROUND(COALESCE(SUM(CASE WHEN COALESCE(payment_status, 'paid') <> 'void' AND COALESCE(wht_amount, 0) > 0 THEN wht_amount ELSE 0 END), 0)::numeric, 2) AS wht_total
          FROM expense_records
-         WHERE ($1::text IS NULL OR year_month LIKE $1)`,
-        [hasYearFilter ? `${yearFilter}%` : null],
+         WHERE ($1::text IS NULL OR year_month LIKE $1)
+           AND record_kind = $2`,
+        [hasYearFilter ? `${yearFilter}%` : null, recordKind],
         db,
       );
     if (db) {
@@ -838,9 +856,10 @@ export async function upsertMonthlyExpense(
 async function generateExpenseDocumentNo(
   entryDate: string,
   db?: Queryable,
+  kind: "expense" | "credit_note" = "expense",
 ): Promise<string> {
   const dateCompact = entryDate.replace(/-/g, "");
-  const prefix = `EXP${dateCompact}`;
+  const prefix = `${kind === "credit_note" ? "CN" : "EXP"}${dateCompact}`;
   const row = await queryOne<{ max_seq: number }>(
     `SELECT COALESCE(MAX(
        CASE
@@ -907,6 +926,7 @@ async function replaceExpenseItems(
 }
 
 export interface CreateExpenseRecordInput {
+  recordKind?: "expense" | "credit_note";
   entryDate: string;
   /** วันที่ใช้ (YYYY-MM-DD) — ไม่ส่ง/ว่าง = ยังไม่กำหนด (ใช้เดือนของ entryDate) */
   useDate?: string;
@@ -968,9 +988,11 @@ export async function createExpenseRecord(
   const paymentStatus = normalizePaymentStatus(entry.paymentStatus);
   const paymentMethod = normalizePaymentMethod(entry.paymentMethod);
 
+  const recordKind =
+    entry.recordKind === "credit_note" ? "credit_note" : "expense";
   const docNo =
     (entry.documentNo || "").trim() ||
-    (await generateExpenseDocumentNo(entry.entryDate, db));
+    (await generateExpenseDocumentNo(entry.entryDate, db, recordKind));
 
   const row = await queryOne<Record<string, unknown>>(
     `INSERT INTO expense_records (
@@ -980,7 +1002,7 @@ export async function createExpenseRecord(
        vendor_name, vendor_tax_id, tax_invoice_no,
        payment_status, payment_method,
        attachment_url, attachment_name,
-       title, note, use_date, created_at, updated_at
+       title, note, use_date, record_kind, created_at, updated_at
      )
      VALUES (
        $1, $2, $3, $4,
@@ -989,7 +1011,7 @@ export async function createExpenseRecord(
        $12, $13, $14,
        $15, $16,
        $17, $18,
-       $19, $20, $21, now(), now()
+       $19, $20, $21, $22, now(), now()
      )
      RETURNING *`,
     [
@@ -1014,6 +1036,7 @@ export async function createExpenseRecord(
       cleanTitle,
       cleanNote || null,
       useDate,
+      recordKind,
     ],
     db,
   );

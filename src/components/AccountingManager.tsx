@@ -13,6 +13,7 @@ import {
   DownloadIcon,
   EyeIcon,
   FileBarChart2Icon,
+  FileMinusIcon,
   FolderKanbanIcon,
   Loader2Icon,
   PencilIcon,
@@ -81,7 +82,8 @@ export type MainAccountingTab =
   | "journals"
   | "reports"
   | "vat"
-  | "expenses";
+  | "expenses"
+  | "credit_note";
 type AccountCategoryFilter = "all" | AccountType;
 type JournalBookFilter = "all" | JournalBookType;
 
@@ -562,6 +564,7 @@ const EMPTY_EXPENSES_DATA: ExpensesOverviewData = {
 export function AccountingManager({
   initialData,
   expensesData = EMPTY_EXPENSES_DATA,
+  creditNotesData = EMPTY_EXPENSES_DATA,
   initialPeriod,
   initialTab = "ledger",
   initialBook = "all",
@@ -572,6 +575,7 @@ export function AccountingManager({
 }: {
   initialData: AccountingOverviewData;
   expensesData?: ExpensesOverviewData;
+  creditNotesData?: ExpensesOverviewData;
   initialPeriod: string;
   initialTab?: MainAccountingTab;
   initialBook?: JournalBookFilter;
@@ -581,6 +585,11 @@ export function AccountingManager({
   seller?: SellerInfo;
 }) {
   const safeExpensesData = expensesData ?? EMPTY_EXPENSES_DATA;
+  const safeCreditNotesData = creditNotesData ?? EMPTY_EXPENSES_DATA;
+  const allExpenseAndCreditRecords = [
+    ...(safeExpensesData.records ?? []),
+    ...(safeCreditNotesData.records ?? []),
+  ];
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -1098,6 +1107,13 @@ export function AccountingManager({
               count: safeExpensesData.records?.length ?? 0,
               icon: ReceiptIcon,
             },
+            {
+              value: "credit_note",
+              label: "ใบลดหนี้",
+              description: "บันทึก/แก้ไขใบลดหนี้",
+              count: safeCreditNotesData.records?.length ?? 0,
+              icon: FileMinusIcon,
+            },
           ]}
         />
       </div>
@@ -1374,9 +1390,13 @@ export function AccountingManager({
       )}
 
       {/* Main Content Table */}
-      {activeTab === "expenses" ? (
+      {activeTab === "expenses" || activeTab === "credit_note" ? (
         <ExpensesManager
-          initialData={safeExpensesData}
+          key={activeTab}
+          recordKind={activeTab === "credit_note" ? "credit_note" : "expense"}
+          initialData={
+            activeTab === "credit_note" ? safeCreditNotesData : safeExpensesData
+          }
           initialYear={
             /^\d{4}$/.test(selectedPeriod) ? selectedPeriod : "all"
           }
@@ -2548,7 +2568,7 @@ export function AccountingManager({
           onOpenExpenseBill={(voucher) => {
             const m = /^(?:uv|pv)-(\d+)$/.exec(voucher.id);
             const rec = m
-              ? safeExpensesData.records.find((r) => r.id === Number(m[1]))
+              ? allExpenseAndCreditRecords.find((r) => r.id === Number(m[1]))
               : undefined;
             if (!rec) {
               toast.error("ไม่พบบิลค่าใช้จ่ายต้นทางของใบสำคัญนี้");

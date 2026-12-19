@@ -50,6 +50,8 @@ export interface ExpenseRecord {
   taxInvoiceNo: string;
   paymentStatus: ExpensePaymentStatus;
   paymentMethod: ExpensePaymentMethod;
+  /** ประเภทเอกสาร: บิลค่าใช้จ่ายปกติ หรือ ใบลดหนี้ (ลงบัญชีกลับด้าน) */
+  recordKind?: "expense" | "credit_note";
   attachmentUrl: string | null;
   attachmentName: string | null;
   title: string;

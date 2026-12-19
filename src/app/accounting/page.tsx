@@ -22,7 +22,8 @@ function parseInitialTab(raw?: string): MainAccountingTab {
     raw === "journals" ||
     raw === "reports" ||
     raw === "vat" ||
-    raw === "expenses"
+    raw === "expenses" ||
+    raw === "credit_note"
   ) {
     return raw;
   }
@@ -91,9 +92,10 @@ export default async function AccountingPage({
   const initialExp = parseInitialExp(params.exp);
   const expenseYear = /^\d{4}$/.test(selectedPeriod) ? selectedPeriod : "all";
 
-  const [data, expensesData, settings] = await Promise.all([
+  const [data, expensesData, creditNotesData, settings] = await Promise.all([
     getAccountingOverview(selectedPeriod),
     getExpensesOverview(expenseYear),
+    getExpensesOverview(expenseYear, undefined, "credit_note"),
     getDocumentSettings(),
   ]);
 
@@ -102,6 +104,7 @@ export default async function AccountingPage({
       <AccountingManager
         initialData={data}
         expensesData={expensesData}
+        creditNotesData={creditNotesData}
         initialPeriod={selectedPeriod}
         initialTab={initialTab}
         initialBook={initialBook}

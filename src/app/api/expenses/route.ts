@@ -11,9 +11,11 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const year = url.searchParams.get("year") || undefined;
+  const kind =
+    url.searchParams.get("kind") === "credit_note" ? "credit_note" : "expense";
 
   try {
-    const data = await getExpensesOverview(year);
+    const data = await getExpensesOverview(year, undefined, kind);
     return Response.json(
       { ok: true, data, requestId: auth.requestId },
       { status: 200, headers: { "x-request-id": auth.requestId } },

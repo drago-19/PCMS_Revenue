@@ -25,6 +25,12 @@ export async function GET(request: Request) {
   const paymentStatus = url.searchParams.get("paymentStatus") || undefined;
   const search = url.searchParams.get("search") || undefined;
   const useDateMonth = url.searchParams.get("useDateMonth") || undefined;
+  const recordKind =
+    url.searchParams.get("kind") === "credit_note"
+      ? "credit_note"
+      : url.searchParams.get("kind") === "all"
+        ? "all"
+        : "expense";
 
   try {
     const records = await listExpenseRecords(yearMonth, categoryId, undefined, {
@@ -32,6 +38,7 @@ export async function GET(request: Request) {
       paymentStatus,
       search,
       useDateMonth,
+      recordKind,
     });
     return Response.json(
       { ok: true, records, data: { records }, requestId: auth.requestId },
@@ -189,8 +196,12 @@ export async function POST(request: Request) {
     }
   }
 
+  const recordKind =
+    body.recordKind === "credit_note" ? "credit_note" : "expense";
+
   try {
     const record = await createExpenseRecord({
+      recordKind,
       entryDate,
       useDate,
       categoryId: itemList ? itemList[0].categoryId : categoryId,
