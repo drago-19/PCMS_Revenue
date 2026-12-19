@@ -68,7 +68,9 @@ export function buildInputVatRows(
     if (rec) coveredExpenseIds.add(rec.id);
 
     const expenseLine = voucher.lines.find(
-      (l) => l.accountCode.trim() !== "17111" && (Number(l.debit) || 0) > 0,
+      (l) =>
+        l.accountCode.trim() !== "17111" &&
+        (vat > 0 ? (Number(l.debit) || 0) > 0 : (Number(l.credit) || 0) > 0),
     );
     rows.push({
       id: `uv-${voucher.id}`,
