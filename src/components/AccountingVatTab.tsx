@@ -112,6 +112,7 @@ function escapeCsvCell(val: string | number): string {
 export function AccountingVatTab({
   accountingData,
   expensesData,
+  creditNotesData,
   periodLabel,
   periodControl,
   subView: controlledSubView,
@@ -124,6 +125,7 @@ export function AccountingVatTab({
 }: {
   accountingData: AccountingOverviewData;
   expensesData: ExpensesOverviewData;
+  creditNotesData?: ExpensesOverviewData;
   periodLabel: string;
   periodControl?: ReactNode;
   subView?: VatReportSubView;
@@ -223,12 +225,13 @@ export function AccountingVatTab({
   }, [accountingData.journals]);
 
   // 2. รายการภาษีซื้อ (Input VAT 7%) — สมุดรายวันซื้อ (UV) บัญชี 17111 + บิลค่าใช้จ่ายที่มี VAT
+  // ต้องรวมใบลดหนี้ด้วย ไม่งั้นใบสำคัญ UVCN จับคู่กับบิลไม่ได้และช่องเลขผู้เสียภาษีจะว่าง
   const inputVatRows = useMemo<InputVatRow[]>(() => {
-    return buildInputVatRows(
-      accountingData.journals,
-      expensesData.records,
-    );
-  }, [accountingData.journals, expensesData.records]);
+    return buildInputVatRows(accountingData.journals, [
+      ...expensesData.records,
+      ...(creditNotesData?.records ?? []),
+    ]);
+  }, [accountingData.journals, expensesData.records, creditNotesData?.records]);
 
   // 3. ตารางสรุปภาษีมูลค่าเพิ่ม ภ.พ.30 รายเดือน
   const monthlyVatRows = useMemo<MonthlyVatRow[]>(() => {
@@ -1752,9 +1755,9 @@ export function AccountingVatTab({
             <table className="mt-2 w-full table-fixed border-collapse border border-black text-[11px] leading-tight">
               <colgroup>
                 <col className="w-[9%]" />
-                <col className="w-[18%]" />
+                <col className="w-[20%]" />
                 <col className="w-[11.5%]" />
-                <col className="w-[30.3%]" />
+                <col className="w-[28.3%]" />
                 <col className="w-[10.4%]" />
                 <col className="w-[10.4%]" />
                 <col className="w-[10.4%]" />

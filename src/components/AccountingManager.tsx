@@ -1411,6 +1411,7 @@ export function AccountingManager({
         <AccountingVatTab
           accountingData={initialData}
           expensesData={safeExpensesData}
+          creditNotesData={safeCreditNotesData}
           periodLabel={periodDisplayLabel}
           periodControl={periodControl}
           seller={seller}
