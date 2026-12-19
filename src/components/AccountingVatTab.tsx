@@ -39,7 +39,8 @@ import type {
 } from "@/lib/accounting-types";
 import type { ExpenseRecord, ExpensesOverviewData } from "@/lib/expense-math";
 import { buildInputVatRows, type InputVatRow } from "@/lib/vat-report";
-import { formatBaht, formatThaiDate } from "@/lib/format";
+import { formatBaht, formatThaiDate, formatThaiMonthYear } from "@/lib/format";
+import type { SellerInfo } from "@/lib/seller";
 import { cn } from "@/lib/utils";
 
 export type VatReportSubView =
@@ -78,6 +79,13 @@ function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+/** วันที่แบบฟอร์มราชการ: 9/12/2568 (ไม่มีศูนย์นำหน้า ใช้ปี พ.ศ.) */
+function formatBuddhistDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  if (!match) return "-";
+  return `${Number(match[3])}/${Number(match[2])}/${Number(match[1]) + 543}`;
+}
+
 function downloadCsvFile(filename: string, csvContent: string) {
   const bom = "\uFEFF";
   const blob = new Blob([bom + csvContent], {
@@ -112,6 +120,7 @@ export function AccountingVatTab({
   onGoToCreateExpense,
   onViewRecord,
   onViewJournal,
+  seller,
 }: {
   accountingData: AccountingOverviewData;
   expensesData: ExpensesOverviewData;
@@ -127,6 +136,7 @@ export function AccountingVatTab({
   onGoToCreateExpense?: () => void;
   onViewRecord?: (rec: ExpenseRecord) => void;
   onViewJournal?: (voucher: JournalVoucher) => void;
+  seller?: SellerInfo;
 }) {
   const [internalSubView, setInternalSubView] = useState<VatReportSubView>(
     controlledSubView || "pp30_summary",
@@ -149,6 +159,7 @@ export function AccountingVatTab({
     null,
   );
   const [monthDetail, setMonthDetail] = useState<MonthlyVatRow | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
 
   // บิลค่าใช้จ่ายทั้งหมดที่ยังไม่ยกเลิก (สำหรับเมนู "จัดการเอกสารภาษีซื้อ")
   const allActiveExpenseRecords = useMemo<ExpenseRecord[]>(() => {
@@ -286,6 +297,32 @@ export function AccountingVatTab({
     if (selectedMonthFilter === "all") return inputVatRows;
     return inputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [inputVatRows, selectedMonthFilter]);
+
+  // ฟอร์มพิมพ์รายงานภาษีซื้อเรียงจากวันที่เก่าไปใหม่ตามแบบฟอร์มยื่นสรรพากร
+  const printInputVatRows = useMemo(() => {
+    return [...filteredInputVatRows].sort((a, b) => {
+      const cmp = a.entryDate.localeCompare(b.entryDate);
+      if (cmp !== 0) return cmp;
+      return a.documentNo.localeCompare(b.documentNo);
+    });
+  }, [filteredInputVatRows]);
+
+  const printInputVatTotals = useMemo(() => {
+    let base = 0;
+    let vat = 0;
+    for (const row of printInputVatRows) {
+      base += round2(row.baseAmount);
+      vat += round2(row.vatAmount);
+    }
+    base = round2(base);
+    vat = round2(vat);
+    return { base, vat, total: round2(base + vat) };
+  }, [printInputVatRows]);
+
+  const printMonthLabel =
+    selectedMonthFilter === "all"
+      ? "ทุกเดือน"
+      : formatThaiMonthYear(selectedMonthFilter);
 
   const outputDetailVoucher = useMemo<JournalVoucher | null>(() => {
     if (!outputDetail) return null;
@@ -617,7 +654,13 @@ export function AccountingVatTab({
           <Button
             type="button"
             variant="outline"
-            onClick={() => window.print()}
+            onClick={() => {
+              if (subView === "input_vat") {
+                setPrintOpen(true);
+              } else {
+                window.print();
+              }
+            }}
             className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <PrinterIcon className="size-3.5 text-sky-700" />
@@ -1654,6 +1697,160 @@ export function AccountingVatTab({
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: ฟอร์มพิมพ์รายงานภาษีซื้อ (7%) — ฟอร์มขาวดำตามแบบยื่นสรรพากร */}
+      <Dialog open={printOpen} onOpenChange={setPrintOpen}>
+        <DialogContent
+          showCloseButton={false}
+          className="max-h-[92vh] w-full max-w-[calc(100%-1.5rem)] overflow-y-auto border border-slate-200 bg-white p-0 shadow-2xl sm:max-w-[900px] print:m-0 print:max-h-none print:max-w-none print:overflow-visible print:border-none print:p-0 print:shadow-none"
+        >
+          <DialogTitle className="sr-only">
+            ฟอร์มพิมพ์รายงานภาษีซื้อ 7%
+          </DialogTitle>
+          <div className="no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f8fafc] px-5 py-3 pr-14">
+            <div className="flex items-center gap-2">
+              <PrinterIcon className="size-4 text-slate-700" />
+              <span className="text-sm font-bold text-slate-800">
+                พรีวิวฟอร์มพิมพ์รายงานภาษีซื้อ 7%
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 px-3 text-xs font-semibold"
+                onClick={() => setPrintOpen(false)}
+              >
+                ปิดหน้าต่าง
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5 px-4 text-xs font-bold"
+                onClick={() => window.print()}
+              >
+                <PrinterIcon className="size-3.5" />
+                สั่งพิมพ์ / บันทึกเป็น PDF
+              </Button>
+            </div>
+          </div>
+
+          <div className="vat-input-print bg-white px-5 py-6 text-black sm:px-10 print:px-[4mm] print:py-[8mm]">
+            <h2 className="text-center text-[16px] leading-snug font-bold">
+              รายการภาษีซื้อ (7%) ประจำเดือน {printMonthLabel}
+            </h2>
+            <div className="mt-1 text-center text-[13px] leading-snug">
+              ชื่อสถานประกอบการ{" "}
+              <span className="font-bold">{seller?.name || "-"}</span>{" "}
+              เลขที่ประจำตัวผู้เสียภาษีอากร{" "}
+              <span className="font-mono">{seller?.taxId || "-"}</span>
+            </div>
+
+            <table className="mt-2 w-full table-fixed border-collapse border border-black text-[11px] leading-tight">
+              <colgroup>
+                <col className="w-[9%]" />
+                <col className="w-[18%]" />
+                <col className="w-[11.5%]" />
+                <col className="w-[30.3%]" />
+                <col className="w-[10.4%]" />
+                <col className="w-[10.4%]" />
+                <col className="w-[10.4%]" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th
+                    colSpan={3}
+                    className="border border-black px-1.5 py-1 text-center align-middle font-bold"
+                  >
+                    ใบกำกับภาษี
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className="border border-black px-1.5 py-1 text-center align-middle font-bold"
+                  >
+                    รายการ
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className="border border-black px-1.5 py-1 text-center align-middle font-bold"
+                  >
+                    มูลค่าสินค้า
+                    <br />
+                    หรือบริการ
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className="border border-black px-1.5 py-1 text-center align-middle font-bold"
+                  >
+                    ภาษีมูลค่าเพิ่ม
+                  </th>
+                  <th
+                    rowSpan={2}
+                    className="border border-black px-1.5 py-1 text-center align-middle font-bold"
+                  >
+                    รวมเงิน
+                  </th>
+                </tr>
+                <tr>
+                  <th className="border border-black px-1.5 py-1 text-center align-middle font-bold">
+                    วัน เดือน ปี
+                  </th>
+                  <th className="border border-black px-1.5 py-1 text-center align-middle font-bold">
+                    เลขที่
+                  </th>
+                  <th className="border border-black px-1.5 py-1 text-center align-middle font-bold">
+                    เลขผู้เสียภาษี 13 หลัก
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {printInputVatRows.map((row) => {
+                  const base = round2(row.baseAmount);
+                  const vat = round2(row.vatAmount);
+                  return (
+                    <tr key={row.id}>
+                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                        {formatBuddhistDate(row.entryDate)}
+                      </td>
+                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                        {row.taxInvoiceNo || "-"}
+                      </td>
+                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                        {row.vendorTaxId || "-"}
+                      </td>
+                      <td className="vat-input-print-wrap border border-black px-1.5 py-1 text-center align-middle break-words">
+                        {row.vendorName.replace(/\s+/g, " ").trim() || "-"}
+                      </td>
+                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                        {formatBaht(base)}
+                      </td>
+                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                        {formatBaht(vat)}
+                      </td>
+                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                        {formatBaht(base + vat)}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="font-bold">
+                  <td colSpan={4} className="border border-black px-1.5 py-1" />
+                  <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                    {formatBaht(printInputVatTotals.base)}
+                  </td>
+                  <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                    {formatBaht(printInputVatTotals.vat)}
+                  </td>
+                  <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                    {formatBaht(printInputVatTotals.total)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

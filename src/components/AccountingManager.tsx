@@ -1413,6 +1413,7 @@ export function AccountingManager({
           expensesData={safeExpensesData}
           periodLabel={periodDisplayLabel}
           periodControl={periodControl}
+          seller={seller}
           subView={vatSubView}
           onSubViewChange={setVatSubView}
           onGoToCreateExpense={() => {

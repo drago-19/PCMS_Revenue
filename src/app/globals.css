@@ -3497,4 +3497,31 @@ table.data {
     overflow: visible !important;
     max-height: none !important;
   }
+
+  /* ฟอร์มพิมพ์รายงานภาษีซื้อ (7%): คงขนาดตัวอักษร/ระยะขอบตามแบบฟอร์ม ไม่ให้กฎตารางรวมย่อเหลือ 9.5px และกันตัวเลขตัดบรรทัด */
+  [role="dialog"]:has(.vat-input-print) .vat-input-print table {
+    font-size: 9px !important;
+    table-layout: fixed !important;
+  }
+
+  [role="dialog"]:has(.vat-input-print) .vat-input-print th,
+  [role="dialog"]:has(.vat-input-print) .vat-input-print td {
+    padding: 4px 5px !important;
+    font-size: 9px !important;
+    line-height: 1.25 !important;
+    word-break: normal !important;
+  }
+
+  [role="dialog"]:has(.vat-input-print) .vat-input-print th {
+    white-space: normal !important;
+  }
+
+  [role="dialog"]:has(.vat-input-print) .vat-input-print td {
+    white-space: nowrap !important;
+  }
+
+  [role="dialog"]:has(.vat-input-print) .vat-input-print td.vat-input-print-wrap {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
 }
