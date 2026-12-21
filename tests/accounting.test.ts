@@ -15,6 +15,12 @@ import {
   validateJournalEntryLines,
 } from "../src/lib/accounting";
 import { ensureSchema, runWithCompany } from "../src/lib/db";
+import {
+  createExpenseCategory,
+  createExpenseRecord,
+  deleteExpenseCategory,
+  deleteExpenseRecord,
+} from "../src/lib/expenses";
 import { buildInputVatRows } from "../src/lib/vat-report";
 import type { JournalVoucher } from "../src/lib/accounting-types";
 
@@ -316,5 +322,122 @@ test("accounting: chart_of_accounts seeding, custom COA CRUD, manual JV/OP creat
       d19Overview.summary.totalJournalDebit,
       d19Overview.summary.totalJournalCredit,
     );
+  });
+});
+
+test("accounting: bill paid immediately credits cash/bank in UV with no 21210 payable and no auto PV", async (t) => {
+  try {
+    await ensureSchema();
+  } catch {
+    t.skip("ไม่มี Postgres หรือ credential — ข้าม integration test");
+    return;
+  }
+
+  await runWithCompany("seeheng", async () => {
+    let catId = 0;
+    const recordIds: number[] = [];
+    try {
+      const cat = await createExpenseCategory(
+        `ค่าทดสอบบิลจ่ายทันที_${Date.now()}`,
+        "rose",
+        "51020.99",
+      );
+      catId = cat.id;
+
+      // 1. บิลจ่ายเงินสดทันที → UV เครดิตเงินสด 11111 ตรง ๆ ไม่มี 21210 และไม่มี PV อัตโนมัติ
+      const cashBill = await createExpenseRecord({
+        entryDate: "2026-12-19",
+        categoryId: catId,
+        title: "ถุงลิ้นทดสอบ",
+        amount: 1680,
+        vatType: "exclude",
+        paymentStatus: "paid",
+        paymentMethod: "cash",
+        vendorName: "ผู้ขายทดสอบ",
+      });
+      recordIds.push(cashBill.id);
+
+      const overview = await getAccountingOverview("2026-12");
+      const cashUv = overview.journals.find((j) => j.id === `uv-${cashBill.id}`);
+      assert.ok(cashUv, "บิลจ่ายเงินสดต้องมีใบ UV อัตโนมัติ");
+      assert.ok(
+        !cashUv!.lines.some((l) => l.accountCode === "21210"),
+        "บิลจ่ายทันทีต้องไม่ผ่านบัญชี 21210 เจ้าหนี้การค้า",
+      );
+      const cashCredit = cashUv!.lines.find((l) => l.credit > 0);
+      assert.equal(cashCredit?.accountCode, "11111");
+      assert.equal(cashCredit?.credit, 1797.6);
+      assert.equal(
+        overview.journals.find((j) => j.id === `pv-${cashBill.id}`),
+        undefined,
+        "บิลจ่ายทันทีต้องไม่มี PV อัตโนมัติ",
+      );
+
+      // 2. บิลโอนพร้อมหัก ณ ที่จ่าย 3% → เครดิตธนาคาร = ยอดสุทธิที่จ่ายจริง + เครดิต 27120 = ภาษีหัก
+      const transferBill = await createExpenseRecord({
+        entryDate: "2026-12-19",
+        categoryId: catId,
+        title: "ค่าบริการทดสอบ",
+        amount: 1000,
+        vatType: "exclude",
+        whtRate: 3,
+        paymentStatus: "paid",
+        paymentMethod: "transfer",
+        vendorName: "ผู้ให้บริการทดสอบ",
+      });
+      recordIds.push(transferBill.id);
+
+      const overview2 = await getAccountingOverview("2026-12");
+      const transferUv = overview2.journals.find(
+        (j) => j.id === `uv-${transferBill.id}`,
+      );
+      assert.ok(transferUv);
+      const bankCredit = transferUv!.lines.find(
+        (l) => l.accountCode === "11121.01",
+      );
+      const whtCredit = transferUv!.lines.find(
+        (l) => l.accountCode === "27120",
+      );
+      assert.equal(bankCredit?.credit, 1040);
+      assert.equal(whtCredit?.credit, 30);
+      assert.equal(
+        transferUv!.lines.reduce((s, l) => s + l.debit, 0).toFixed(2),
+        transferUv!.lines.reduce((s, l) => s + l.credit, 0).toFixed(2),
+      );
+      assert.equal(
+        overview2.journals.find((j) => j.id === `pv-${transferBill.id}`),
+        undefined,
+      );
+
+      // 3. บิลค้างจ่าย (accrued) → ยังเครดิต 21210 ตามเดิม
+      const accruedBill = await createExpenseRecord({
+        entryDate: "2026-12-19",
+        categoryId: catId,
+        title: "บิลค้างจ่ายทดสอบ",
+        amount: 500,
+        vatType: "none",
+        paymentStatus: "pending",
+        paymentMethod: "accrued",
+        vendorName: "ผู้ขายค้างจ่าย",
+      });
+      recordIds.push(accruedBill.id);
+
+      const overview3 = await getAccountingOverview("2026-12");
+      const accruedUv = overview3.journals.find(
+        (j) => j.id === `uv-${accruedBill.id}`,
+      );
+      assert.ok(accruedUv);
+      const payableCredit = accruedUv!.lines.find(
+        (l) => l.accountCode === "21210",
+      );
+      assert.equal(payableCredit?.credit, 500);
+    } finally {
+      for (const id of recordIds) {
+        await deleteExpenseRecord(id).catch(() => {});
+      }
+      if (catId > 0) {
+        await deleteExpenseCategory(catId).catch(() => {});
+      }
+    }
   });
 });

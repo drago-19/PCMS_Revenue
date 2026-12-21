@@ -1222,9 +1222,17 @@ export async function getAccountingOverview(
     const rawDocSuffix = exp.documentNo.replace(/^(EXP|CN)/i, "");
     const docSuffix = isCreditNote ? `CN${rawDocSuffix}` : rawDocSuffix;
     const uvDocNo = `UV${docSuffix}`;
-    const pvDocNo = `PV${docSuffix}`;
     const skipAutoUv = manualVoucherKeys.has(`UV:${uvDocNo}`);
-    const skipAutoPv = manualVoucherKeys.has(`PV:${pvDocNo}`);
+
+    // บิลที่ชำระทันที (ไม่ใช่ค่าใช้จ่ายค้างจ่าย) → UV เครดิตเงินสด/บัญชีธนาคารตรง ๆ ไม่ผ่าน 21210 และไม่สร้าง PV อัตโนมัติ
+    const settledImmediately =
+      (exp.paymentStatus === "paid" || exp.paymentStatus === "void") &&
+      exp.paymentMethod !== "accrued";
+    const paymentAccountCode = exp.paymentMethod === "cash" ? "11111" : "11121.01";
+    const paymentAccountName =
+      exp.paymentMethod === "cash"
+        ? getAccountName("11111", "เงินสดในมือ")
+        : getAccountName("11121.01", "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)");
 
     // UV: สมุดรายวันซื้อ (ตั้งค่าใช้จ่าย + ภาษีซื้อ คู่กับ เจ้าหนี้การค้า)
     // บิลที่มีหลายรายการย่อย → เดบิตแยกบรรทัดตามรายการ (บัญชี/หมวดของรายการนั้น + ยอดก่อน VAT ตามสัดส่วน)
@@ -1292,12 +1300,28 @@ export async function getAccountingOverview(
       });
     }
     uvLines.push({
-      accountCode: "21210",
-      accountName: getAccountName("21210", "เจ้าหนี้การค้า - ทั่วไป"),
+      accountCode: settledImmediately ? paymentAccountCode : "21210",
+      accountName: settledImmediately
+        ? paymentAccountName
+        : getAccountName("21210", "เจ้าหนี้การค้า - ทั่วไป"),
       debit: 0,
-      credit: totalAmount,
-      memo: `ตั้งเจ้าหนี้ ${exp.vendorName || "ผู้จำหน่ายทั่วไป"} (${exp.documentNo})`,
+      credit: settledImmediately ? netPaid : totalAmount,
+      memo: settledImmediately
+        ? `ชำระ${exp.paymentMethod === "cash" ? "เงินสด" : "ผ่านบัญชีธนาคาร"} ${exp.vendorName || "ผู้จำหน่ายทั่วไป"} (${exp.documentNo})`
+        : `ตั้งเจ้าหนี้ ${exp.vendorName || "ผู้จำหน่ายทั่วไป"} (${exp.documentNo})`,
     });
+    if (settledImmediately && wht > 0) {
+      uvLines.push({
+        accountCode: "27120",
+        accountName: getAccountName(
+          "27120",
+          "ภาษีหัก ณ ที่จ่ายค้างจ่าย (ภ.ง.ด.1/3/53)",
+        ),
+        debit: 0,
+        credit: wht,
+        memo: `หักภาษี ณ ที่จ่าย ${exp.whtRate}% (${exp.documentNo})`,
+      });
+    }
 
     if (isCreditNote) {
       for (const line of uvLines) {
@@ -1329,80 +1353,6 @@ export async function getAccountingOverview(
       sourceType: "expense_purchase",
       lines: uvLines,
     });
-
-    // PV: สมุดรายวันจ่าย (เมื่อบิลรายจ่ายชำระเงินแล้ว หรือยกเลิก)
-    // ช่องทาง "ค่าใช้จ่ายค้างจ่าย" = ยังไม่จ่าย → ไม่มีรายการจ่ายเงิน (เจ้าหนี้การค้ายังค้างใน 21210)
-    if (
-      (exp.paymentStatus === "paid" || exp.paymentStatus === "void") &&
-      exp.paymentMethod !== "accrued"
-    ) {
-      const cashOrBankCode =
-        exp.paymentMethod === "cash" ? "11111" : "11121.01";
-      const cashOrBankName =
-        exp.paymentMethod === "cash"
-          ? getAccountName("11111", "เงินสดในมือ")
-          : getAccountName(
-              "11121.01",
-              "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
-            );
-
-      const pvLines: JournalEntryLine[] = [
-        {
-          accountCode: "21210",
-          accountName: getAccountName("21210", "เจ้าหนี้การค้า - ทั่วไป"),
-          debit: totalAmount,
-          credit: 0,
-          memo: `ล้างเจ้าหนี้การค้าตามบิล ${exp.documentNo}`,
-        },
-        {
-          accountCode: cashOrBankCode,
-          accountName: cashOrBankName,
-          debit: 0,
-          credit: netPaid,
-          memo: `จ่ายชำระค่า ${exp.title || exp.categoryName}`,
-        },
-      ];
-
-      if (wht > 0) {
-        pvLines.push({
-          accountCode: "27120",
-          accountName: getAccountName(
-            "27120",
-            "ภาษีหัก ณ ที่จ่ายค้างจ่าย (ภ.ง.ด.1/3/53)",
-          ),
-          debit: 0,
-          credit: wht,
-          memo: `หักภาษี ณ ที่จ่าย ${exp.whtRate}% (${exp.documentNo})`,
-        });
-      }
-
-      if (isCreditNote) {
-        for (const line of pvLines) {
-          const d = line.debit;
-          line.debit = line.credit;
-          line.credit = d;
-        }
-      }
-
-      if (!skipAutoPv) journals.push({
-        id: `pv-${exp.id}`,
-        documentNo: pvDocNo,
-        journalType: "PV",
-        entryDate: exp.entryDate,
-        yearMonth: exp.yearMonth,
-        contactName: exp.vendorName || "ผู้จำหน่ายทั่วไป",
-        referenceNo: exp.documentNo,
-        description: `${isCreditNote ? "รับคืนเงินจากใบลดหนี้: " : "จ่ายชำระเงิน: "}${exp.title || exp.categoryName} (${exp.documentNo})`,
-        remarks:
-          exp.note ||
-          `เชื่อมอัตโนมัติจาก${isCreditNote ? "การรับคืนใบลดหนี้" : "การจ่ายชำระบิล"} ${exp.documentNo}`,
-        totalDebit: totalAmount,
-        totalCredit: totalAmount,
-        status: exp.paymentStatus === "void" ? "void" : "approved",
-        sourceType: "expense_payment",
-        lines: pvLines,
-      });
-    }
   }
 
   // 3b. Direct Monthly Expenses (`monthly_expenses` table — #26: sync with /expenses overview)
