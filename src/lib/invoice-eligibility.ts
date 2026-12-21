@@ -1,19 +1,21 @@
 export const COMPENSATION_TX_TYPES = [
   "การชดเชยจากแพลตฟอร์ม",
   "เงินชดเชยด้านโลจิสติกส์",
+  // TikTok เปลี่ยนชื่อประเภทค่าชดเชยเป็นค่านี้ตั้งแต่ 17 ธ.ค. 2026
+  "ค่าชดเชยความพึงพอใจ",
 ] as const;
 
 export function isCompensationTransactionType(
   txType: string | null | undefined,
 ): boolean {
-  return (
-    txType === "การชดเชยจากแพลตฟอร์ม" || txType === "เงินชดเชยด้านโลจิสติกส์"
-  );
+  return (COMPENSATION_TX_TYPES as readonly string[]).includes(txType ?? "");
 }
+
+const COMPENSATION_TX_TYPES_SQL = COMPENSATION_TX_TYPES.map((t) => `'${t}'`).join(", ");
 
 export function buildBillableCompensationSql(alias = "t"): string {
   const p = alias ? `${alias}.` : "";
-  return `(${p}is_order = 0 AND ${p}channel = 'TikTok' AND ${p}transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND ${p}payout > 0)`;
+  return `(${p}is_order = 0 AND ${p}channel = 'TikTok' AND ${p}transaction_type IN (${COMPENSATION_TX_TYPES_SQL}) AND ${p}payout > 0)`;
 }
 
 export const BILLABLE_COMPENSATION_SQL = buildBillableCompensationSql("t");

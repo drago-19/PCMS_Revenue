@@ -268,6 +268,7 @@ test("INVOICE_ELIGIBLE_SQL แยกเงื่อนไขตามช่อ�
   assert.match(INVOICE_ELIGIBLE_SQL, /t\.channel = 'Other'/);
   assert.match(INVOICE_ELIGIBLE_SQL, /การชดเชยจากแพลตฟอร์ม/);
   assert.match(INVOICE_ELIGIBLE_SQL, /เงินชดเชยด้านโลจิสติกส์/);
+  assert.match(INVOICE_ELIGIBLE_SQL, /ค่าชดเชยความพึงพอใจ/);
   assert.doesNotMatch(INVOICE_ELIGIBLE_SQL, /IN \('Shopee', 'Facebook'\)/);
 });
 
@@ -277,6 +278,7 @@ test("LINE OA, Other และ ชดเชยจากแพลตฟอร์�
       { id: "TT_NORM", channel: "TikTok", paid: "2026-10-01" },
       { id: "COMP_1", channel: "TikTok", isOrder: 0, type: "การชดเชยจากแพลตฟอร์ม", income: 0, payout: 50, link: 2, paid: "2026-10-02" },
       { id: "COMP_2", channel: "TikTok", isOrder: 0, type: "เงินชดเชยด้านโลจิสติกส์", income: 0, payout: 120, link: 2, paid: "2026-10-03" },
+      { id: "COMP_3", channel: "TikTok", isOrder: 0, type: "ค่าชดเชยความพึงพอใจ", income: 0, payout: 38, link: 2, paid: "2026-10-03" },
       { id: "COMP_NEG", channel: "TikTok", isOrder: 0, type: "การชดเชยจากแพลตฟอร์ม", income: 0, payout: -20, link: 2, paid: "2026-10-03" },
       { id: "LINE_1", channel: "LINE", paid: "2026-10-04" },
       { id: "LINE_PENDING", channel: "LINE", paid: "2026-10-04", pendingAcc: true },
@@ -288,6 +290,7 @@ test("LINE OA, Other และ ชดเชยจากแพลตฟอร์�
       `TT_NORM=TT${YM}/00001`,
       `COMP_1=TT${YM}/00002`,
       `COMP_2=TT${YM}/00003`,
+      `COMP_3=TT${YM}/00004`,
       `LINE_1=LN${YM}/00001`,
       `OTHER_1=OT${YM}/00001`,
     ]);

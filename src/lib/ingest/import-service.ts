@@ -1581,7 +1581,7 @@ export async function reconcileAndSyncThreeFiles(
     client,
   );
 
-  // 5c. Link TikTok Platform Compensation rows ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') to oms_orders and shop_name
+  // 5c. Link TikTok Platform Compensation rows ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') to oms_orders and shop_name
   //     ห้ามดึงแถวของ Shopee มาเปลี่ยนเป็น TikTok (Strict Platform Financial Isolation)
   await query(
     `UPDATE transactions t
@@ -1591,7 +1591,7 @@ export async function reconcileAndSyncThreeFiles(
          channel = 'TikTok'
      FROM oms_orders o
      WHERE t.is_order = 0
-       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
        AND COALESCE(NULLIF(t.channel, ''), 'TikTok') <> 'Shopee'
        AND (t.import_id = $1 OR o.import_id = $1 OR t.order_code IS NULL OR t.shop_name IS NULL)
        AND o.marketplace_order_norm IS NOT NULL
@@ -1618,7 +1618,7 @@ export async function reconcileAndSyncThreeFiles(
      SET shop_name = ord.shop_name
      FROM transactions ord
      WHERE t.is_order = 0
-       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
        AND (t.shop_name IS NULL OR t.shop_name = '')
        AND ord.is_order = 1
        AND ord.shop_name IS NOT NULL AND ord.shop_name <> ''
@@ -1651,7 +1651,7 @@ export async function reconcileAndSyncThreeFiles(
        )
      )
      WHERE t.is_order = 0
-       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
        AND t.payout > 0
        AND (t.shop_name IS NULL OR t.shop_name = '')`,
     [],
@@ -1667,7 +1667,7 @@ export async function reconcileAndSyncThreeFiles(
        UNION
        SELECT DISTINCT oms_order_uid AS order_uid FROM transactions WHERE import_id = $1 AND oms_order_uid IS NOT NULL AND oms_order_uid <> ''
        UNION
-       SELECT DISTINCT oms_order_uid AS order_uid FROM transactions WHERE (is_order = 1 OR transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')) AND oms_order_uid IS NOT NULL AND oms_order_uid <> '' AND (product_detail IS NULL OR product_detail = '' OR product_detail = '/' OR product_detail NOT LIKE '%·%' OR product_detail LIKE 'CLEARANCE · %')
+       SELECT DISTINCT oms_order_uid AS order_uid FROM transactions WHERE (is_order = 1 OR transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')) AND oms_order_uid IS NOT NULL AND oms_order_uid <> '' AND (product_detail IS NULL OR product_detail = '' OR product_detail = '/' OR product_detail NOT LIKE '%·%' OR product_detail LIKE 'CLEARANCE · %')
      ),
      item_summary AS (
        SELECT
@@ -2031,7 +2031,7 @@ export async function refreshSummaryTables(
          SUM(CASE WHEN is_order = 1 AND channel = 'Lazada' THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND channel = 'LINE' THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND channel = 'Other' THEN 1 ELSE 0 END)::int,
-         SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND payout > 0 THEN 1 ELSE 0 END)::int,
+         SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND payout > 0 THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND link_priority = 0 THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND link_priority = 1 THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND link_priority = 2 THEN 1 ELSE 0 END)::int,
@@ -2078,7 +2078,7 @@ export async function refreshSummaryTables(
          SUM(CASE WHEN is_order = 1 AND channel = 'Lazada' THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND channel = 'LINE' THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND channel = 'Other' THEN 1 ELSE 0 END)::int,
-         SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND payout > 0 THEN 1 ELSE 0 END)::int,
+         SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND payout > 0 THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND link_priority = 0 THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND link_priority = 1 THEN 1 ELSE 0 END)::int,
          SUM(CASE WHEN is_order = 1 AND link_priority = 2 THEN 1 ELSE 0 END)::int,

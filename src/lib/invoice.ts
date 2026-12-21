@@ -309,7 +309,9 @@ export function buildInvoice(
     const formalCompTitle =
       row.transactionType === "เงินชดเชยด้านโลจิสติกส์"
         ? "เงินชดเชยด้านโลจิสติกส์"
-        : "การชดเชยจากแพลตฟอร์ม";
+        : row.transactionType === "ค่าชดเชยความพึงพอใจ"
+          ? "ค่าชดเชยความพึงพอใจ"
+          : "การชดเชยจากแพลตฟอร์ม";
     items = [
       {
         sku: validRelatedOrderId

@@ -615,7 +615,7 @@ BEGIN
       AND link_priority = 0
     ) OR (
       is_order = 0
-      AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND payout > 0
       AND link_priority <> 0
     )
@@ -642,7 +642,7 @@ ALTER TABLE transactions ADD COLUMN IF NOT EXISTS link_priority SMALLINT GENERAT
     ) THEN 3
     WHEN (
       is_order = 0
-      AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND payout > 0
     ) THEN 0
     WHEN (
@@ -913,7 +913,7 @@ CREATE INDEX IF NOT EXISTS ix_transactions_non_pos_or_payout_cover
 CREATE INDEX IF NOT EXISTS ix_transactions_shop_paid_cover
   ON transactions(paid_date, shop_name, link_priority)
   INCLUDE (income, payout, fee_total)
-  WHERE (is_order = 1) OR (is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND payout > 0);
+  WHERE (is_order = 1) OR (is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND payout > 0);
 
 CREATE INDEX IF NOT EXISTS ix_transactions_order_fee
   ON transactions(ABS(fee_total) DESC, external_id DESC)
@@ -1554,7 +1554,7 @@ BEGIN
       AND NOT EXISTS (
         SELECT 1 FROM transactions t
         WHERE t.external_id = r.order_id
-          AND (t.is_order = 1 OR (t.is_order = 0 AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND t.payout > 0))
+          AND (t.is_order = 1 OR (t.is_order = 0 AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND t.payout > 0))
       );
 
     DELETE FROM daily_summaries;
@@ -1582,7 +1582,7 @@ BEGIN
       SUM(CASE WHEN is_order = 1 AND channel = 'Lazada' THEN 1 ELSE 0 END)::int,
       SUM(CASE WHEN is_order = 1 AND channel = 'LINE' THEN 1 ELSE 0 END)::int,
       SUM(CASE WHEN is_order = 1 AND channel = 'Other' THEN 1 ELSE 0 END)::int,
-      SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND payout > 0 THEN 1 ELSE 0 END)::int,
+      SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND payout > 0 THEN 1 ELSE 0 END)::int,
       SUM(CASE WHEN is_order = 1 AND link_priority = 0 THEN 1 ELSE 0 END)::int,
       SUM(CASE WHEN is_order = 1 AND link_priority = 1 THEN 1 ELSE 0 END)::int,
       SUM(CASE WHEN is_order = 1 AND link_priority = 2 THEN 1 ELSE 0 END)::int,
@@ -1640,7 +1640,7 @@ BEGIN
   -- invoice_registry: แยกลำดับเลขที่ใบกำกับภาษีตามแพลตฟอร์ม (channel) ต่อเดือน (yymm, channel, seq)
   UPDATE invoice_registry r SET channel = t.channel FROM transactions t
   WHERE (r.channel IS NULL OR r.channel = '') AND t.external_id = r.order_id
-    AND (t.is_order = 1 OR (t.is_order = 0 AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND t.payout > 0));
+    AND (t.is_order = 1 OR (t.is_order = 0 AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND t.payout > 0));
   UPDATE invoice_registry SET channel = 'TikTok' WHERE channel IS NULL OR channel = '';
 
   IF EXISTS (
@@ -1664,7 +1664,7 @@ BEGIN
              ) AS new_seq
       FROM invoice_registry r
       LEFT JOIN transactions t ON t.external_id = r.order_id
-        AND (t.is_order = 1 OR (t.is_order = 0 AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND t.payout > 0))
+        AND (t.is_order = 1 OR (t.is_order = 0 AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND t.payout > 0))
       WHERE r.yymm IS NOT NULL
     )
     UPDATE invoice_registry r
@@ -1889,11 +1889,11 @@ BEGIN
       AND o.shop_name IS NOT NULL AND o.shop_name <> '';
   END IF;
 
-  -- Link Platform Compensation rows ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') to oms_orders and shop_name
+  -- Link Platform Compensation rows ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') to oms_orders and shop_name
   IF EXISTS (
     SELECT 1 FROM transactions t
     WHERE t.is_order = 0
-      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND t.payout > 0
       AND (t.order_code IS NULL OR t.shop_name IS NULL OR t.shop_name = '')
     LIMIT 1
@@ -1904,7 +1904,7 @@ BEGIN
         shop_name = COALESCE(NULLIF(o.shop_name, ''), t.shop_name)
     FROM oms_orders o
     WHERE t.is_order = 0
-      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND o.marketplace_order_norm IS NOT NULL AND o.marketplace_order_norm <> ''
       AND (
         COALESCE(NULLIF(t.related_order_id, ''), t.normalized_json->'fields'->>'relatedOrderId') = o.marketplace_order_norm
@@ -1919,7 +1919,7 @@ BEGIN
     SET shop_name = ord.shop_name
     FROM transactions ord
     WHERE t.is_order = 0
-      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND (t.shop_name IS NULL OR t.shop_name = '')
       AND ord.is_order = 1
       AND ord.shop_name IS NOT NULL AND ord.shop_name <> ''
@@ -1950,7 +1950,7 @@ BEGIN
       )
     )
     WHERE t.is_order = 0
-      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND t.payout > 0
       AND (t.shop_name IS NULL OR t.shop_name = '');
 
@@ -1963,7 +1963,7 @@ BEGIN
       GROUP BY i.order_uid
     ) s
     WHERE t.is_order = 0
-      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์')
+      AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
       AND t.oms_order_uid = s.order_uid
       AND t.product_detail IS DISTINCT FROM s.summary_text;
 
@@ -1971,7 +1971,7 @@ BEGIN
     SET compensation_count = s.comp_count
     FROM (
       SELECT paid_date,
-             SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND payout > 0 THEN 1 ELSE 0 END)::int AS comp_count
+             SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND payout > 0 THEN 1 ELSE 0 END)::int AS comp_count
       FROM transactions
       WHERE paid_date <> '' AND paid_date <> 'unknown'
       GROUP BY paid_date
@@ -2015,7 +2015,7 @@ BEGIN
       SUM(CASE WHEN is_order = 1 AND channel = 'Lazada' THEN 1 ELSE 0 END)::int AS laz_count,
       SUM(CASE WHEN is_order = 1 AND channel = 'LINE' THEN 1 ELSE 0 END)::int AS ln_count,
       SUM(CASE WHEN is_order = 1 AND channel = 'Other' THEN 1 ELSE 0 END)::int AS oth_ch_count,
-      SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์') AND payout > 0 THEN 1 ELSE 0 END)::int AS cmp_count,
+      SUM(CASE WHEN is_order = 0 AND transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ') AND payout > 0 THEN 1 ELSE 0 END)::int AS cmp_count,
       SUM(CASE WHEN is_order = 1 AND link_priority = 0 THEN 1 ELSE 0 END)::int AS lnk_count,
       SUM(CASE WHEN is_order = 1 AND link_priority = 1 THEN 1 ELSE 0 END)::int AS oms_count,
       SUM(CASE WHEN is_order = 1 AND link_priority = 2 THEN 1 ELSE 0 END)::int AS unlnk_count,
