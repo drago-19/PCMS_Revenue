@@ -1,11 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import {
   CalendarIcon,
   CheckCircle2Icon,
   CheckIcon,
   ChevronDownIcon,
+  HistoryIcon,
   Loader2Icon,
   PencilIcon,
   PlusIcon,
@@ -31,6 +39,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -57,6 +66,7 @@ import {
 } from "@/lib/format";
 import type { SellerInfo } from "@/lib/seller";
 import { cn } from "@/lib/utils";
+import { readRecentValues, rememberRecentValue } from "@/lib/recent-values";
 
 function todayIso(): string {
   const d = new Date();
@@ -232,6 +242,148 @@ export function SearchableAccountSelect({
               );
             })
           )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** ช่องพิมพ์ข้อความพร้อมรายการที่เคยกรอก — ใช้ Popover/Input ของธีม ไม่ใช่ datalist ของเบราว์เซอร์ */
+function FieldSuggestionInput({
+  value,
+  onValueChange,
+  suggestions,
+  placeholder,
+  ariaLabel,
+  className,
+}: {
+  value: string;
+  onValueChange: (next: string) => void;
+  suggestions: string[];
+  placeholder?: string;
+  ariaLabel: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const listboxId = useId();
+
+  const exact = value.trim();
+  const query = exact.toLowerCase();
+  const options = useMemo(
+    () =>
+      suggestions
+        .filter((name) => name !== exact)
+        .filter((name) => !query || name.toLowerCase().includes(query))
+        .slice(0, 30),
+    [suggestions, exact, query],
+  );
+  const showList = open && options.length > 0;
+
+  const select = (name: string) => {
+    onValueChange(name);
+    setOpen(false);
+    setHighlight(-1);
+  };
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!showList) {
+        setOpen(true);
+        return;
+      }
+      setHighlight((prev) => (prev + 1) % options.length);
+      return;
+    }
+    if (!showList) {
+      if (e.key === "Tab") setOpen(false);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlight((prev) => (prev <= 0 ? options.length - 1 : prev - 1));
+    } else if (e.key === "Enter" && highlight >= 0) {
+      e.preventDefault();
+      select(options[highlight]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      setHighlight(-1);
+    } else if (e.key === "Tab") {
+      setOpen(false);
+      setHighlight(-1);
+    }
+  };
+
+  return (
+    <Popover
+      open={showList}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          setOpen(false);
+          setHighlight(-1);
+        }
+      }}
+    >
+      <PopoverAnchor asChild>
+        <Input
+          autoComplete="off"
+          placeholder={placeholder}
+          role="combobox"
+          aria-label={ariaLabel}
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded={showList}
+          aria-controls={showList ? listboxId : undefined}
+          value={value}
+          onChange={(e) => {
+            onValueChange(e.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onKeyDown={handleKeyDown}
+          className={className}
+        />
+      </PopoverAnchor>
+      <PopoverContent
+        align="start"
+        sideOffset={4}
+        className="w-[var(--radix-popover-trigger-width)] min-w-[220px] p-1"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
+        <div className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold text-muted-foreground">
+          ที่เคยกรอก — เลือกหรือพิมพ์ใหม่ได้
+        </div>
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label="รายชื่อผู้ติดต่อที่เคยกรอก"
+          className="max-h-[220px] overflow-y-auto border-t border-border/60 pt-1"
+        >
+          {options.map((name, idx) => (
+            <button
+              key={name}
+              type="button"
+              role="option"
+              aria-selected={idx === highlight}
+              onMouseDown={(e) => {
+                // คงโฟกัสที่ช่องพิมพ์เพื่อให้คลิกเลือกได้ก่อน blur
+                e.preventDefault();
+              }}
+              onMouseEnter={() => setHighlight(idx)}
+              onClick={() => select(name)}
+              className={cn(
+                "flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-foreground transition-colors",
+                idx === highlight ? "bg-sky-50 text-sky-900" : "hover:bg-muted/70",
+              )}
+            >
+              <HistoryIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate">{name}</span>
+            </button>
+          ))}
         </div>
       </PopoverContent>
     </Popover>
@@ -1080,6 +1232,8 @@ export function JournalVoucherDetailDialog({
 
 export type JournalDocPrefix = "JV" | "OP" | "UV" | "SV" | "PV" | "RV";
 
+const CONTACT_HISTORY_KEY = "accounting-journal-contact";
+
 export interface InitialJournalDraft {
   editId?: number;
   editDocumentNo?: string;
@@ -1103,12 +1257,14 @@ export function CreateManualJournalDialog({
   accounts,
   onCreated,
   initialDraft,
+  contactSuggestions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   accounts: GeneralLedgerAccountRow[];
   onCreated: () => void;
   initialDraft?: InitialJournalDraft | null;
+  contactSuggestions?: string[];
 }) {
   const [entryDate, setEntryDate] = useState(
     () => initialDraft?.entryDate || todayIso(),
@@ -1171,6 +1327,25 @@ export function CreateManualJournalDialog({
       ],
   );
   const [saving, setSaving] = useState(false);
+  const [recentContacts, setRecentContacts] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (open) {
+      setRecentContacts(readRecentValues(CONTACT_HISTORY_KEY));
+    }
+  }, [open]);
+
+  const contactOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const raw of [...recentContacts, ...(contactSuggestions || [])]) {
+      const value = raw.trim();
+      if (!value || seen.has(value)) continue;
+      seen.add(value);
+      list.push(value);
+    }
+    return list;
+  }, [recentContacts, contactSuggestions]);
 
   useEffect(() => {
     if (open && initialDraft) {
@@ -1446,6 +1621,7 @@ export function CreateManualJournalDialog({
           ? `แก้ไขเอกสาร ${initialDraft?.editDocumentNo || data.voucher?.documentNo || ""} สำเร็จ`
           : `บันทึกสมุดรายวัน ${data.voucher?.documentNo || ""} สำเร็จ`,
       );
+      rememberRecentValue(CONTACT_HISTORY_KEY, contactName);
       onOpenChange(false);
       onCreated();
     } catch (err) {
@@ -1607,10 +1783,12 @@ export function CreateManualJournalDialog({
               <label className="mb-1.5 block text-[12px] font-semibold text-foreground">
                 ผู้ติดต่อ / หน่วยงาน
               </label>
-              <Input
+              <FieldSuggestionInput
+                ariaLabel="ผู้ติดต่อ / หน่วยงาน"
                 placeholder="เช่น ธนาคารกสิกรไทย, กรมสรรพากร"
                 value={contactName}
-                onChange={(e) => setContactName(e.target.value)}
+                onValueChange={setContactName}
+                suggestions={contactOptions}
                 className="h-10"
               />
             </div>

@@ -580,6 +580,20 @@ export function AccountingManager({
     ...(safeExpensesData.records ?? []),
     ...(safeCreditNotesData.records ?? []),
   ];
+  // ชื่อผู้ติดต่อ/หน่วยงานที่เคยบันทึกในใบสำคัญมือ (ใหม่สุดก่อน) ไว้เติมเป็นตัวเลือกในช่องพิมพ์
+  const journalContactSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const voucher of initialData.journals) {
+      if (voucher.sourceType !== "manual") continue;
+      const name = voucher.contactName.trim();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      list.push(name);
+      if (list.length >= 100) break;
+    }
+    return list;
+  }, [initialData.journals]);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -2724,6 +2738,7 @@ export function AccountingManager({
           accounts={initialData.accounts}
           onCreated={refreshData}
           initialDraft={initialJvDraft}
+          contactSuggestions={journalContactSuggestions}
         />
       )}
 
