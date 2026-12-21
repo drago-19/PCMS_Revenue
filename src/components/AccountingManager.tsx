@@ -73,7 +73,12 @@ import type {
   ExpenseRecord,
   ExpensesOverviewData,
 } from "@/lib/expense-math";
-import { formatBaht, formatThaiDate } from "@/lib/format";
+import {
+  formatBaht,
+  formatThaiDate,
+  formatThaiMonthYearShort,
+  THAI_MONTHS_ABBR,
+} from "@/lib/format";
 import type { SellerInfo } from "@/lib/seller";
 import { cn } from "@/lib/utils";
 
@@ -110,25 +115,10 @@ function escapeCsvCell(val: string | number): string {
   return s;
 }
 
-const THAI_SHORT_MONTHS = [
-  "ม.ค.",
-  "ก.พ.",
-  "มี.ค.",
-  "เม.ย.",
-  "พ.ค.",
-  "มิ.ย.",
-  "ก.ค.",
-  "ส.ค.",
-  "ก.ย.",
-  "ต.ค.",
-  "พ.ย.",
-  "ธ.ค.",
-];
+const THAI_SHORT_MONTHS = THAI_MONTHS_ABBR;
 
 function formatThaiYearMonth(ym: string): string {
-  const [yr, mo] = ym.split("-");
-  const mIdx = (Number(mo) || 1) - 1;
-  return `${THAI_SHORT_MONTHS[mIdx] || mo} ${yr}`;
+  return formatThaiMonthYearShort(ym);
 }
 
 function formatAccountingPeriodLabel(period: string): string {
@@ -215,14 +205,14 @@ function FlowAccountPeriodPopover({
           type="button"
           disabled={isPending}
           aria-label="เลือกช่วงเวลาวันที่"
-          className="inline-flex h-10 min-h-[40px] items-center gap-2 rounded-[10px] border border-sky-300 bg-sky-50/70 px-3.5 text-[13px] font-bold text-sky-700 shadow-xs transition-colors hover:bg-sky-100/70 disabled:opacity-60"
+          className="inline-flex h-10 min-h-[40px] w-full max-w-full min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] border border-sky-300 bg-sky-50/70 px-3.5 text-[13px] font-bold text-sky-700 shadow-xs transition-colors hover:bg-sky-100/70 disabled:opacity-60 lg:w-auto"
         >
           {isPending ? (
             <Loader2Icon className="size-4 animate-spin text-sky-600" />
           ) : (
             <CalendarIcon className="size-4 text-sky-600" />
           )}
-          <span>วันที่: {formatAccountingPeriodLabel(selectedPeriod)}</span>
+          <span className="truncate">วันที่: {formatAccountingPeriodLabel(selectedPeriod)}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[330px] p-0">
@@ -1434,7 +1424,7 @@ export function AccountingManager({
                 accountName: "ภาษีขาย 7%",
                 debit: outAmt,
                 credit: 0,
-                memo: `ปิดบัญชีภาษีขายประจำเดือน ${yearMonth}`,
+                memo: `ปิดบัญชีภาษีขายประจำเดือน ${formatThaiMonthYearShort(yearMonth)}`,
               });
             }
             if (inAmt > 0) {
@@ -1443,7 +1433,7 @@ export function AccountingManager({
                 accountName: "ภาษีซื้อ 7%",
                 debit: 0,
                 credit: inAmt,
-                memo: `ปิดบัญชีภาษีซื้อประจำเดือน ${yearMonth}`,
+                memo: `ปิดบัญชีภาษีซื้อประจำเดือน ${formatThaiMonthYearShort(yearMonth)}`,
               });
             }
             if (netAmt > 0) {
@@ -1452,7 +1442,7 @@ export function AccountingManager({
                 accountName: "เจ้าหนี้กรมสรรพากร (ภ.พ.30 รอชำระ)",
                 debit: 0,
                 credit: netAmt,
-                memo: `ตั้งค้างจ่ายภาษีมูลค่าเพิ่ม ภ.พ.30 งวด ${yearMonth}`,
+                memo: `ตั้งค้างจ่ายภาษีมูลค่าเพิ่ม ภ.พ.30 งวด ${formatThaiMonthYearShort(yearMonth)}`,
               });
             } else if (netAmt < 0) {
               draftLines.push({
@@ -1460,15 +1450,15 @@ export function AccountingManager({
                 accountName: "ภาษีซื้อ 7%",
                 debit: Math.abs(netAmt),
                 credit: 0,
-                memo: `เครดิตภาษีซื้อยกไปเดือนถัดไป งวด ${yearMonth}`,
+                memo: `เครดิตภาษีซื้อยกไปเดือนถัดไป งวด ${formatThaiMonthYearShort(yearMonth)}`,
               });
             }
             setInitialJvDraft({
               documentPrefix: "JV",
               entryDate: `${yearMonth}-28`,
-              description: `ปิดบัญชีภาษีมูลค่าเพิ่ม ภ.พ.30 ประจำงวดเดือน ${formatThaiDate(`${yearMonth}-01`).split(" ").slice(1).join(" ")}`,
+              description: `ปิดบัญชีภาษีมูลค่าเพิ่ม ภ.พ.30 ประจำงวดเดือน ${formatThaiMonthYearShort(yearMonth)}`,
               contactName: "กรมสรรพากร",
-              referenceNo: `ภ.พ.30 งวด ${formatThaiDate(`${yearMonth}-01`).split(" ").slice(1).join(" ")}`,
+              referenceNo: `ภ.พ.30 งวด ${formatThaiMonthYearShort(yearMonth)}`,
               lines:
                 draftLines.length >= 2
                   ? draftLines
@@ -1478,14 +1468,14 @@ export function AccountingManager({
                         accountName: "ภาษีขาย 7%",
                         debit: 0,
                         credit: 0,
-                        memo: `ปิดบัญชีภาษีขายประจำเดือน ${yearMonth}`,
+                        memo: `ปิดบัญชีภาษีขายประจำเดือน ${formatThaiMonthYearShort(yearMonth)}`,
                       },
                       {
                         accountCode: "27115",
                         accountName: "เจ้าหนี้กรมสรรพากร (ภ.พ.30 รอชำระ)",
                         debit: 0,
                         credit: 0,
-                        memo: `ตั้งค้างจ่าย ภ.พ.30 งวด ${yearMonth}`,
+                        memo: `ตั้งค้างจ่าย ภ.พ.30 งวด ${formatThaiMonthYearShort(yearMonth)}`,
                       },
                     ],
             });
@@ -1581,8 +1571,8 @@ export function AccountingManager({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] border-collapse text-left text-[13px]">
+          <div className="hidden overflow-x-auto min-[1360px]:block print:block">
+            <table className="w-full min-w-[1040px] border-collapse text-left text-[13px]">
               <thead className="bg-sky-600 text-white">
                 <tr>
                   <th className="w-[44px] px-3 py-3 text-center">
@@ -1787,6 +1777,136 @@ export function AccountingManager({
             </table>
           </div>
 
+          {/* มือถือ/แท็บเล็ต: การ์ดผังบัญชี (ตารางซ่อนเมื่อจอแคบกว่า 1024px) */}
+          <div className="flex flex-col gap-2 p-3 min-[1360px]:hidden print:hidden">
+            {pagedAccounts.map((acc) => {
+              const meta = ACCOUNT_TYPE_META[acc.accountType];
+              const hasBalance = Math.abs(acc.endingBalance) >= 0.005;
+              const isChecked = selectedAccountCodes.has(acc.accountCode);
+              return (
+                <div
+                  key={acc.accountCode}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedAccount(acc)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedAccount(acc);
+                    }
+                  }}
+                  className={cn(
+                    "min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] transition-colors active:bg-muted/50",
+                    isChecked && "border-sky-300 bg-sky-50/40",
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`เลือกบัญชี ${acc.accountCode} ${acc.accountName}`}
+                      checked={isChecked}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setSelectedAccountCodes((prev) => {
+                          const next = new Set(prev);
+                          if (checked) next.add(acc.accountCode);
+                          else next.delete(acc.accountCode);
+                          return next;
+                        });
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-border accent-sky-600"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-mono text-[13px] font-bold text-foreground">
+                          {acc.accountCode}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "shrink-0 text-[12px] font-semibold",
+                            meta.badgeClass,
+                          )}
+                        >
+                          {meta.label}
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 break-words font-semibold text-foreground">
+                        {acc.accountName}
+                        {acc.movementCount > 0 && (
+                          <span className="ml-1.5 whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 font-mono text-[12px] font-semibold text-sky-800">
+                            {acc.movementCount} รายการ
+                          </span>
+                        )}
+                      </div>
+                      {acc.description && (
+                        <div className="mt-0.5 break-words text-[12px] text-muted-foreground">
+                          {acc.description}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                    <div className="min-w-0">
+                      <div className="text-[12px] text-muted-foreground">
+                        กลุ่มบัญชี / ประเภท
+                      </div>
+                      <div className="break-words text-[12.5px] font-semibold text-foreground">
+                        {acc.primaryGroup}
+                        <span className="block text-[12px] font-normal text-muted-foreground">
+                          {acc.secondaryGroup}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <div className="text-[12px] text-muted-foreground">
+                        ยอดคงเหลือ
+                      </div>
+                      <div
+                        className={cn(
+                          "font-mono text-[13px] font-bold tabular-nums",
+                          !hasBalance
+                            ? "text-muted-foreground"
+                            : acc.endingBalance < 0
+                              ? "text-rose-600"
+                              : "text-foreground",
+                        )}
+                      >
+                        {hasBalance ? formatBaht(acc.endingBalance) : "-"}
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    className="mt-2 flex items-center justify-end gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-10 gap-1.5"
+                      onClick={() => setSelectedAccount(acc)}
+                    >
+                      <EyeIcon className="size-4 text-sky-700" />
+                      ดูรายการเดินบัญชี
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-10 gap-1.5"
+                      onClick={() => handleOpenEditAccount(acc)}
+                    >
+                      <PencilIcon className="size-4 text-amber-700" />
+                      แก้ไข
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
           {/* Pagination Footer (Matching FlowAccount) */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/15 px-4 py-2.5 text-[12px]">
             <div className="flex items-center gap-2">
@@ -1906,7 +2026,7 @@ export function AccountingManager({
             </div>
           ) : (
             <>
-              <div className="hidden overflow-x-auto md:block">
+              <div className="hidden overflow-x-auto min-[1360px]:block print:block">
                 <table className="w-full min-w-[1040px] border-collapse text-left text-[13px]">
                   <thead className="bg-sky-600 text-white">
                     <tr>
@@ -2061,26 +2181,28 @@ export function AccountingManager({
                               {voucher.lines.slice(0, 1).map((l, i) => (
                                 <div
                                   key={i}
-                                  className="flex items-start gap-2 rounded-md bg-muted/60 px-2 py-1 text-[11.5px] leading-snug"
+                                  className="rounded-md bg-muted/60 px-2.5 py-1.5 text-[11.5px] leading-snug"
                                 >
-                                  <span className="w-[56px] shrink-0 font-mono font-semibold text-foreground">
-                                    {l.accountCode}
-                                  </span>
-                                  <span className="min-w-0 flex-1 text-muted-foreground">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-mono font-semibold text-foreground">
+                                      {l.accountCode}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        "shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold",
+                                        l.debit > 0
+                                          ? "text-sky-700"
+                                          : "text-amber-800",
+                                      )}
+                                    >
+                                      {l.debit > 0
+                                        ? `เดบิต ${formatBaht(l.debit)}`
+                                        : `เครดิต ${formatBaht(l.credit)}`}
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 break-words text-muted-foreground">
                                     {l.accountName}
-                                  </span>
-                                  <span
-                                    className={cn(
-                                      "shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold",
-                                      l.debit > 0
-                                        ? "text-sky-700"
-                                        : "text-amber-800",
-                                    )}
-                                  >
-                                    {l.debit > 0
-                                      ? `เดบิต ${formatBaht(l.debit)}`
-                                      : `เครดิต ${formatBaht(l.credit)}`}
-                                  </span>
+                                  </div>
                                 </div>
                               ))}
                               {voucher.lines.length > 1 && (
@@ -2230,8 +2352,8 @@ export function AccountingManager({
                 </table>
               </div>
 
-              {/* มือถือ: การ์ดต่อใบสำคัญ (ตารางซ่อนบนจอ <768px) */}
-              <div className="flex flex-col gap-2 p-3 md:hidden">
+              {/* มือถือ/แท็บเล็ต: การ์ดต่อใบสำคัญ (ตารางซ่อนบนจอ <1024px) */}
+              <div className="flex flex-col gap-2 p-3 min-[1360px]:hidden print:hidden">
                 {pagedJournals.map((voucher) => {
                   const bookMeta = JOURNAL_BOOK_META[voucher.journalType];
                   const isChecked = selectedJournalIds.has(voucher.id);
@@ -2297,28 +2419,28 @@ export function AccountingManager({
                           {voucher.lines.slice(0, 1).map((l, i) => (
                             <div
                               key={i}
-                              className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2 py-1 text-[11px]"
+                              className="rounded-md bg-muted/60 px-2.5 py-1.5 text-[12px] leading-snug"
                             >
-                              <span className="min-w-0 flex-1">
-                                <strong className="font-mono text-foreground">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono font-semibold text-foreground">
                                   {l.accountCode}
-                                </strong>{" "}
-                                <span className="text-muted-foreground">
-                                  {l.accountName}
                                 </span>
-                              </span>
-                              <span
-                                className={cn(
-                                  "shrink-0 whitespace-nowrap font-mono font-semibold",
-                                  l.debit > 0
-                                    ? "text-sky-700"
-                                    : "text-amber-800",
-                                )}
-                              >
-                                {l.debit > 0
-                                  ? `เดบิต ${formatBaht(l.debit)}`
-                                  : `เครดิต ${formatBaht(l.credit)}`}
-                              </span>
+                                <span
+                                  className={cn(
+                                    "shrink-0 whitespace-nowrap font-mono text-[12px] font-semibold",
+                                    l.debit > 0
+                                      ? "text-sky-700"
+                                      : "text-amber-800",
+                                  )}
+                                >
+                                  {l.debit > 0
+                                    ? `เดบิต ${formatBaht(l.debit)}`
+                                    : `เครดิต ${formatBaht(l.credit)}`}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 break-words text-muted-foreground">
+                                {l.accountName}
+                              </div>
                             </div>
                           ))}
                           {voucher.lines.length > 1 && (

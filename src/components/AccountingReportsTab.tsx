@@ -598,7 +598,140 @@ export function AccountingReportsTab({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
+            {visibleTrialAccounts.map((acc) => {
+              const meta = ACCOUNT_TYPE_META[acc.accountType];
+              let endDr = 0;
+              let endCr = 0;
+              if (acc.normalBalance === "debit") {
+                if (acc.endingBalance >= 0) endDr = acc.endingBalance;
+                else endCr = Math.abs(acc.endingBalance);
+              } else {
+                if (acc.endingBalance >= 0) endCr = acc.endingBalance;
+                else endDr = Math.abs(acc.endingBalance);
+              }
+              const headAmount =
+                endDr > 0 ? endDr : endCr > 0 ? endCr : null;
+              return (
+                <div
+                  key={acc.accountCode}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectAccount(acc)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectAccount(acc);
+                    }
+                  }}
+                  className="min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/50 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[13px] font-bold">
+                          {acc.accountCode}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "text-[11px] font-semibold",
+                            meta.badgeClass,
+                          )}
+                        >
+                          {meta.label}
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 font-medium break-words">
+                        {acc.accountName}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums whitespace-nowrap">
+                      {headAmount !== null ? formatBaht(headAmount) : "-"}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เดบิตสะสม
+                      </div>
+                      <div className="break-words font-mono tabular-nums">
+                        {acc.totalDebit > 0 ? formatBaht(acc.totalDebit) : "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เครดิตสะสม
+                      </div>
+                      <div className="break-words font-mono tabular-nums">
+                        {acc.totalCredit > 0
+                          ? formatBaht(acc.totalCredit)
+                          : "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        คงเหลือ เดบิต
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-sky-900">
+                        {endDr > 0 ? formatBaht(endDr) : "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        คงเหลือ เครดิต
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-amber-900">
+                        {endCr > 0 ? formatBaht(endCr) : "-"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px]">
+              <div className="font-semibold">
+                รวมทั้งสิ้น (เดบิต = เครดิต)
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เดบิตสะสม
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-sky-800">
+                    ฿{formatBaht(data.summary.totalJournalDebit)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เครดิตสะสม
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-amber-900">
+                    ฿{formatBaht(data.summary.totalJournalCredit)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    คงเหลือ เดบิต
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-sky-950">
+                    ฿{formatBaht(tbEndingDebitSum)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    คงเหลือ เครดิต
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-amber-950">
+                    ฿{formatBaht(tbEndingCreditSum)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden min-[1360px]:block print:block">
+            <div className="overflow-x-auto">
             <table className="w-full min-w-[1040px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-700 text-white">
                 <tr>
@@ -692,6 +825,7 @@ export function AccountingReportsTab({
                 </tr>
               </tfoot>
             </table>
+            </div>
           </div>
         </Card>
       )}
@@ -792,7 +926,7 @@ export function AccountingReportsTab({
           </div>
 
           {/* Net Income Footer */}
-          <div className="mt-6 flex items-center justify-between rounded-xl border-2 border-sky-700 bg-sky-950 px-4 py-3.5 text-white">
+          <div className="mt-6 flex flex-col gap-2 rounded-xl border-2 border-sky-700 bg-sky-950 px-4 py-3.5 text-white sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="text-[14px] font-bold">
                 กำไร (ขาดทุน) สุทธิก่อนภาษีเงินได้นิติบุคคล
@@ -802,7 +936,7 @@ export function AccountingReportsTab({
                 {formatBaht(totalExpense)}
               </div>
             </div>
-            <div className="font-mono text-[18px] font-extrabold text-emerald-300">
+            <div className="shrink-0 whitespace-nowrap font-mono text-[18px] font-extrabold text-emerald-300">
               ฿{formatBaht(netProfit)}
             </div>
           </div>
@@ -854,7 +988,7 @@ export function AccountingReportsTab({
                       <div
                         key={acc.accountCode}
                         onClick={() => onSelectAccount(acc)}
-                        className="flex cursor-pointer items-center justify-between px-3 py-2 text-[12.5px] hover:bg-muted/40"
+                        className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[12.5px] hover:bg-muted/40"
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold text-muted-foreground">
@@ -900,17 +1034,17 @@ export function AccountingReportsTab({
                         <div
                           key={acc.accountCode}
                           onClick={() => onSelectAccount(acc)}
-                          className="flex cursor-pointer items-center justify-between px-3 py-2 text-[12.5px] hover:bg-muted/40"
+                          className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[12.5px] hover:bg-muted/40"
                         >
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-muted-foreground">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="shrink-0 font-mono font-bold text-muted-foreground">
                               {acc.accountCode}
                             </span>
-                            <span className="font-medium text-foreground">
+                            <span className="min-w-0 font-medium text-foreground">
                               {acc.accountName}
                             </span>
                           </div>
-                          <span className="font-mono font-semibold text-foreground">
+                          <span className="ml-2 shrink-0 whitespace-nowrap font-mono font-semibold text-foreground">
                             {acc.endingBalance !== 0
                               ? `฿${formatBaht(acc.endingBalance)}`
                               : "-"}
@@ -932,7 +1066,7 @@ export function AccountingReportsTab({
                       <div
                         key={acc.accountCode}
                         onClick={() => onSelectAccount(acc)}
-                        className="flex cursor-pointer items-center justify-between px-3 py-2 text-[12.5px] hover:bg-muted/40"
+                        className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[12.5px] hover:bg-muted/40"
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold text-muted-foreground">
@@ -949,16 +1083,16 @@ export function AccountingReportsTab({
                         </span>
                       </div>
                     ))}
-                    <div className="flex items-center justify-between bg-emerald-50/50 px-3 py-2 text-[12.5px]">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-emerald-700">
+                    <div className="flex items-center justify-between gap-2 bg-emerald-50/50 px-3 py-2 text-[12.5px]">
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="shrink-0 font-mono font-bold text-emerald-700">
                           งวดนี้
                         </span>
-                        <span className="font-semibold text-emerald-950">
+                        <span className="min-w-0 font-semibold text-emerald-950">
                           บวก: กำไร (ขาดทุน) สุทธิสำหรับงวดปัจจุบัน (รอปิดงบเข้า 32000)
                         </span>
                       </div>
-                      <span className="font-mono font-bold text-emerald-800">
+                      <span className="ml-2 shrink-0 whitespace-nowrap font-mono font-bold text-emerald-800">
                         ฿{formatBaht(netProfit)}
                       </span>
                     </div>
@@ -998,7 +1132,116 @@ export function AccountingReportsTab({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
+            {movementLines.map((row) => {
+              const bookMeta = JOURNAL_BOOK_META[row.journalType];
+              const headAmount =
+                row.debit > 0 ? row.debit : row.credit > 0 ? row.credit : null;
+              return (
+                <div
+                  key={row.key}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectVoucher?.(row.voucher)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectVoucher?.(row.voucher);
+                    }
+                  }}
+                  className="min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/40 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[13px] font-bold text-sky-700">
+                          {row.documentNo}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "px-1.5 py-0 text-[10px] font-bold",
+                            bookMeta.badgeClass,
+                          )}
+                        >
+                          {row.journalType}
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 font-semibold break-words">
+                        {row.accountName}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums whitespace-nowrap">
+                      {headAmount !== null ? formatBaht(headAmount) : "-"}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        วันที่
+                      </div>
+                      <div className="break-words font-mono tabular-nums">
+                        {formatThaiDate(row.entryDate)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        รหัสบัญชี
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums">
+                        {row.accountCode}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เดบิต
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-sky-800">
+                        {row.debit > 0 ? formatBaht(row.debit) : "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เครดิต
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-amber-900">
+                        {row.credit > 0 ? formatBaht(row.credit) : "-"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2 break-words text-[12px] text-muted-foreground">
+                    {row.memo}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px]">
+              <div className="font-semibold">
+                รวมรายการเคลื่อนไหวทั้งหมด ({movementLines.length} รายการ)
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เดบิต
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-sky-900">
+                    ฿{formatBaht(data.summary.totalJournalDebit)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เครดิต
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-amber-900">
+                    ฿{formatBaht(data.summary.totalJournalCredit)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden min-[1360px]:block print:block">
+            <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-700 text-white">
                 <tr>
@@ -1077,6 +1320,7 @@ export function AccountingReportsTab({
                 </tr>
               </tfoot>
             </table>
+            </div>
           </div>
         </Card>
       )}
@@ -1137,7 +1381,143 @@ export function AccountingReportsTab({
             </div>
           </div>
 
-          <div className="mt-4 overflow-x-auto rounded-xl border border-border">
+          <div className="mt-4 flex flex-col gap-2 min-[1360px]:hidden print:hidden">
+            {revenueAccounts
+              .filter((a) => Math.abs(a.endingBalance) >= 0.005)
+              .map((acc) => (
+                <div
+                  key={acc.accountCode}
+                  className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[13px] font-bold">
+                          {acc.accountCode}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-200 bg-emerald-50 text-[11px] font-semibold text-emerald-800"
+                        >
+                          4. รายได้
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 font-medium break-words">
+                        {acc.accountName} · ล้างบัญชีรายได้
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เดบิต ปิดบัญชี
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-sky-800">
+                        {acc.endingBalance > 0
+                          ? formatBaht(acc.endingBalance)
+                          : "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เครดิต ปิดบัญชี
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-amber-900">
+                        {acc.endingBalance < 0
+                          ? formatBaht(Math.abs(acc.endingBalance))
+                          : "-"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            {expenseAccounts
+              .filter((a) => Math.abs(a.endingBalance) >= 0.005)
+              .map((acc) => (
+                <div
+                  key={acc.accountCode}
+                  className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[13px] font-bold">
+                          {acc.accountCode}
+                        </span>
+                        <Badge
+                          variant="outline"
+                          className="border-rose-200 bg-rose-50 text-[11px] font-semibold text-rose-800"
+                        >
+                          5. ค่าใช้จ่าย
+                        </Badge>
+                      </div>
+                      <div className="mt-0.5 font-medium break-words">
+                        {acc.accountName} · ล้างบัญชีค่าใช้จ่าย
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เดบิต ปิดบัญชี
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-sky-800">
+                        {acc.endingBalance < 0
+                          ? formatBaht(Math.abs(acc.endingBalance))
+                          : "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[12px] text-muted-foreground">
+                        เครดิต ปิดบัญชี
+                      </div>
+                      <div className="break-words font-mono font-bold tabular-nums text-amber-900">
+                        {acc.endingBalance > 0
+                          ? formatBaht(acc.endingBalance)
+                          : "-"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-[12.5px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[13px] font-bold text-sky-950">
+                  32000
+                </span>
+                <Badge
+                  variant="outline"
+                  className="border-sky-200 bg-white text-[11px] font-semibold text-sky-800"
+                >
+                  3. ส่วนของผู้ถือหุ้น
+                </Badge>
+              </div>
+              <div className="mt-0.5 break-words font-medium text-sky-950">
+                กำไรขาดทุนสะสมยังไม่ได้จัดสรร · รับโอนกำไรสุทธิงวดปัจจุบัน
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-white/60 px-2.5 py-2">
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เดบิต ปิดบัญชี
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-sky-900">
+                    {netProfit < 0 ? formatBaht(Math.abs(netProfit)) : "-"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เครดิต ปิดบัญชี
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-amber-950">
+                    {netProfit >= 0 ? formatBaht(netProfit) : "-"}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden min-[1360px]:block print:block">
+            <div className="mt-4 overflow-x-auto rounded-xl border border-border">
             <table className="w-full min-w-[880px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-600 text-white">
                 <tr>
@@ -1235,6 +1615,7 @@ export function AccountingReportsTab({
                 </tr>
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Saved Closing Vouchers History Table (Matching FlowAccount) */}
@@ -1252,7 +1633,72 @@ export function AccountingReportsTab({
                 ยังไม่มีใบสำคัญปิดงบบัญชีที่บันทึกในงวดนี้ — กดปุ่ม &ldquo;สร้างใบสำคัญปิดงบบัญชี โอนเข้า 32000&rdquo; ด้านบนเพื่อบันทึกได้ทันที
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
+                  {closingVouchers.map((v) => (
+                    <div
+                      key={v.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onSelectVoucher?.(v)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onSelectVoucher?.(v);
+                        }
+                      }}
+                      className="min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/40 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[13px] font-bold text-sky-700">
+                              {v.documentNo}
+                            </span>
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                                v.status === "approved"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : "bg-amber-50 text-amber-800",
+                              )}
+                            >
+                              {v.status === "approved"
+                                ? "อนุมัติแล้ว"
+                                : "รอดำเนินการ"}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 font-medium break-words">
+                            {v.description}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono font-semibold tabular-nums whitespace-nowrap">
+                          ฿{formatBaht(v.totalDebit)}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                        <div>
+                          <div className="text-[12px] text-muted-foreground">
+                            วันที่
+                          </div>
+                          <div className="break-words font-mono tabular-nums">
+                            {formatThaiDate(v.entryDate)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[12px] text-muted-foreground">
+                            ยอดรวมสุทธิ
+                          </div>
+                          <div className="break-words font-mono font-bold tabular-nums">
+                            ฿{formatBaht(v.totalDebit)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden min-[1360px]:block print:block">
+                <div className="overflow-x-auto">
                 <table className="w-full min-w-[840px] border-collapse text-left text-[12.5px]">
                   <thead className="bg-muted/40 text-foreground">
                     <tr>
@@ -1298,7 +1744,9 @@ export function AccountingReportsTab({
                     ))}
                   </tbody>
                 </table>
-              </div>
+                </div>
+                </div>
+              </>
             )}
           </div>
         </Card>

@@ -50,7 +50,11 @@ import {
   type JournalEntryLine,
   type JournalVoucher,
 } from "@/lib/accounting-types";
-import { formatBaht, formatThaiDate } from "@/lib/format";
+import {
+  formatBaht,
+  formatThaiDate,
+  formatThaiMonthYearShort,
+} from "@/lib/format";
 import type { SellerInfo } from "@/lib/seller";
 import { cn } from "@/lib/utils";
 
@@ -371,7 +375,91 @@ export function AccountLedgerDetailDialog({
               )}
             </div>
           ) : (
-            <div className="max-h-[420px] overflow-x-auto overflow-y-auto">
+            <>
+              <div className="flex flex-col gap-2 p-2.5 lg:hidden print:hidden">
+                {account.movements.map((m, idx) => {
+                  const bookMeta = JOURNAL_BOOK_META[m.journalType];
+                  const headAmount =
+                    m.debit > 0 ? m.debit : m.credit > 0 ? m.credit : null;
+                  return (
+                    <div
+                      key={`${m.voucherId}-${idx}`}
+                      className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          {onSelectVoucher ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onOpenChange(false);
+                                onSelectVoucher(m.voucherId);
+                              }}
+                              className="inline-flex min-h-10 flex-wrap items-center gap-1.5 text-left font-mono text-[13px] font-bold text-sky-700 underline-offset-2 hover:underline"
+                            >
+                              <span>{m.documentNo}</span>
+                              <span
+                                className={cn(
+                                  "rounded border px-1.5 py-0.5 text-[10px] font-semibold",
+                                  bookMeta.badgeClass,
+                                )}
+                              >
+                                {m.journalType}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="font-mono text-[13px] font-bold">
+                              {m.documentNo}
+                            </span>
+                          )}
+                          <div className="mt-0.5 break-words text-[12px] text-muted-foreground">
+                            {formatThaiDate(m.entryDate)}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-semibold tabular-nums whitespace-nowrap">
+                          {headAmount !== null ? formatBaht(headAmount) : "-"}
+                        </span>
+                      </div>
+                      <div className="mt-2 break-words font-medium">
+                        {m.memo || m.description}
+                      </div>
+                      {m.contactName && (
+                        <div className="mt-0.5 break-words text-[12px] text-muted-foreground">
+                          ผู้ติดต่อ: {m.contactName}
+                        </div>
+                      )}
+                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                        <div>
+                          <div className="text-[12px] text-muted-foreground">
+                            เดบิต
+                          </div>
+                          <div className="break-words font-mono font-semibold tabular-nums text-sky-700">
+                            {m.debit > 0 ? formatBaht(m.debit) : "-"}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[12px] text-muted-foreground">
+                            เครดิต
+                          </div>
+                          <div className="break-words font-mono font-semibold tabular-nums text-amber-800">
+                            {m.credit > 0 ? formatBaht(m.credit) : "-"}
+                          </div>
+                        </div>
+                        <div className="col-span-2">
+                          <div className="text-[12px] text-muted-foreground">
+                            ยอดคงเหลือสะสม
+                          </div>
+                          <div className="break-words font-mono font-bold tabular-nums">
+                            {formatBaht(m.runningBalance)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hidden lg:block print:block">
+              <div className="max-h-[420px] overflow-x-auto overflow-y-auto">
               <table className="w-full min-w-[680px] border-collapse text-left text-[12.5px]">
                 <thead className="sticky top-0 z-10 bg-slate-800 text-white">
                   <tr>
@@ -444,7 +532,9 @@ export function AccountLedgerDetailDialog({
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+              </div>
+            </>
           )}
         </div>
 
@@ -675,7 +765,7 @@ export function JournalVoucherDetailDialog({
                 วันที่: {formatThaiDate(voucher.entryDate)}
               </div>
               <div className="text-[12px] text-slate-600">
-                เดือนที่ใช้ภาษี: {voucher.yearMonth}
+                เดือนที่ใช้ภาษี: {formatThaiMonthYearShort(voucher.yearMonth)}
               </div>
             </div>
           </div>
@@ -698,6 +788,90 @@ export function JournalVoucherDetailDialog({
           </div>
 
           {/* Debit / Credit Table */}
+          <div className="mt-4 flex flex-col gap-2 lg:hidden print:hidden">
+            {voucher.lines.map((line, idx) => (
+              <div
+                key={`${line.accountCode}-${idx}`}
+                className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+              >
+                <div className="min-w-0">
+                  <div className="font-mono text-[13px] font-bold text-slate-900">
+                    {onOpenAccount ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAccount(line.accountCode)}
+                        title="เปิดดู/แก้ไขผังบัญชี"
+                        className="min-h-10 text-left underline decoration-dotted underline-offset-2 hover:text-sky-700"
+                      >
+                        {line.accountCode}
+                      </button>
+                    ) : (
+                      line.accountCode
+                    )}
+                  </div>
+                  <div className="mt-0.5 break-words font-semibold">
+                    {onOpenAccount ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAccount(line.accountCode)}
+                        title="เปิดดู/แก้ไขผังบัญชี"
+                        className="min-h-10 text-left underline decoration-dotted underline-offset-2 hover:text-sky-700"
+                      >
+                        {line.accountName}
+                      </button>
+                    ) : (
+                      line.accountName
+                    )}
+                  </div>
+                  {line.memo && (
+                    <div className="mt-0.5 break-words text-[12px] text-muted-foreground">
+                      {line.memo}
+                    </div>
+                  )}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                  <div>
+                    <div className="text-[12px] text-muted-foreground">
+                      เดบิต
+                    </div>
+                    <div className="break-words font-mono font-semibold tabular-nums">
+                      {line.debit > 0 ? formatBaht(line.debit) : "-"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[12px] text-muted-foreground">
+                      เครดิต
+                    </div>
+                    <div className="break-words font-mono font-semibold tabular-nums">
+                      {line.credit > 0 ? formatBaht(line.credit) : "-"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[12.5px] font-bold">
+              <div>ยอดรวมสุทธิ (รวมเดบิต = รวมเครดิต)</div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                  <div className="text-[12px] font-normal text-muted-foreground">
+                    เดบิต
+                  </div>
+                  <div className="break-words font-mono tabular-nums text-sky-800">
+                    {formatBaht(voucher.totalDebit)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] font-normal text-muted-foreground">
+                    เครดิต
+                  </div>
+                  <div className="break-words font-mono tabular-nums text-sky-800">
+                    {formatBaht(voucher.totalCredit)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="hidden lg:block print:block">
           <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 print:overflow-visible">
             <table className="w-full min-w-[540px] border-collapse text-left text-[12.5px] print:min-w-0">
               <thead className="bg-sky-700 text-white">
@@ -773,6 +947,7 @@ export function JournalVoucherDetailDialog({
                 </tr>
               </tfoot>
             </table>
+          </div>
           </div>
 
           {voucher.remarks && (
@@ -1466,6 +1641,143 @@ export function CreateManualJournalDialog({
           </div>
 
           {/* Lines Table */}
+          <div className="flex flex-col gap-2 lg:hidden print:hidden">
+            {lines.map((line, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-muted-foreground">
+                    รายการที่ {idx + 1}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={lines.length <= 2}
+                    aria-label={`ลบบรรทัดที่ ${idx + 1}`}
+                    onClick={() =>
+                      setLines((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    className="min-h-10 min-w-10"
+                  >
+                    <Trash2Icon className="size-4 text-muted-foreground hover:text-destructive" />
+                  </Button>
+                </div>
+                <div className="mt-1">
+                  <div className="mb-1.5 text-[12px] font-semibold text-foreground">
+                    รหัสบัญชี / ชื่อบัญชี *
+                  </div>
+                  <SearchableAccountSelect
+                    accounts={accounts}
+                    value={line.accountCode}
+                    onValueChange={(val) =>
+                      updateLine(idx, { accountCode: val })
+                    }
+                    ariaLabel={`เลือกบัญชีบรรทัดที่ ${idx + 1}`}
+                  />
+                </div>
+                <div className="mt-2">
+                  <div className="mb-1.5 text-[12px] font-semibold text-foreground">
+                    คำอธิบายรายการย่อย
+                  </div>
+                  <Input
+                    placeholder="คำอธิบายย่อย"
+                    value={line.memo}
+                    onChange={(e) =>
+                      updateLine(idx, { memo: e.target.value })
+                    }
+                    className="h-10"
+                  />
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                  <div>
+                    <div className="mb-1.5 text-[12px] text-muted-foreground">
+                      เดบิต
+                    </div>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={line.debit || ""}
+                      placeholder="0.00"
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        updateLine(idx, {
+                          debit: val,
+                          credit: val > 0 ? 0 : line.credit,
+                        });
+                      }}
+                      className="h-10 text-right font-mono"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1.5 text-[12px] text-muted-foreground">
+                      เครดิต
+                    </div>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={line.credit || ""}
+                      placeholder="0.00"
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        updateLine(idx, {
+                          credit: val,
+                          debit: val > 0 ? 0 : line.debit,
+                        });
+                      }}
+                      className="h-10 text-right font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+            <div className="rounded-xl border border-border bg-card p-3 text-[12.5px]">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="min-h-10"
+                onClick={() =>
+                  setLines((prev) => [
+                    ...prev,
+                    {
+                      accountCode: accounts[0]?.accountCode || "11111",
+                      accountName: accounts[0]?.accountName || "เงินสดในมือ",
+                      debit: 0,
+                      credit: 0,
+                      memo: "",
+                    },
+                  ])
+                }
+              >
+                <PlusIcon className="size-3.5" />
+                เพิ่มบรรทัดรายการ
+              </Button>
+              <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2">
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เดบิต
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-sky-700">
+                    ฿{formatBaht(validation.totalDebit)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[12px] text-muted-foreground">
+                    เครดิต
+                  </div>
+                  <div className="break-words font-mono font-bold tabular-nums text-amber-800">
+                    ฿{formatBaht(validation.totalCredit)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="hidden lg:block print:block">
           <div className="overflow-x-auto rounded-xl border border-border">
             <table className="w-full min-w-[660px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-700 text-white">
@@ -1593,6 +1905,7 @@ export function CreateManualJournalDialog({
                 </tr>
               </tfoot>
             </table>
+          </div>
           </div>
 
           {/* Balance Indicator */}

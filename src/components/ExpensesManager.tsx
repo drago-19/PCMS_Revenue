@@ -89,51 +89,15 @@ import type {
   ExpensesOverviewData,
   MonthlyExpenseRow,
 } from "@/lib/expenses";
-import { formatTHB, formatThaiMonthYear } from "@/lib/format";
+import { formatTHB, formatThaiMonthYearShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const THAI_MONTHS: Record<string, string> = {
-  "01": "มกราคม",
-  "02": "กุมภาพันธ์",
-  "03": "มีนาคม",
-  "04": "เมษายน",
-  "05": "พฤษภาคม",
-  "06": "มิถุนายน",
-  "07": "กรกฎาคม",
-  "08": "สิงหาคม",
-  "09": "กันยายน",
-  "10": "ตุลาคม",
-  "11": "พฤศจิกายน",
-  "12": "ธันวาคม",
-};
-
-const THAI_MONTHS_SHORT: Record<string, string> = {
-  "01": "ม.ค.",
-  "02": "ก.พ.",
-  "03": "มี.ค.",
-  "04": "เม.ย.",
-  "05": "พ.ค.",
-  "06": "มิ.ย.",
-  "07": "ก.ค.",
-  "08": "ส.ค.",
-  "09": "ก.ย.",
-  "10": "ต.ค.",
-  "11": "พ.ย.",
-  "12": "ธ.ค.",
-};
-
 function formatThaiYearMonth(ym: string): string {
-  const [yearStr, monthStr] = ym.split("-");
-  const monthName = THAI_MONTHS[monthStr] ?? monthStr;
-  const thaiYear = yearStr ? Number(yearStr) + 543 : "";
-  return `${monthName} ${thaiYear} (${ym})`;
+  return formatThaiMonthYearShort(ym);
 }
 
 function formatThaiYearMonthShort(ym: string): string {
-  const [yearStr, monthStr] = ym.split("-");
-  const shortMonth = THAI_MONTHS_SHORT[monthStr] ?? monthStr;
-  const thaiYear = yearStr ? Number(yearStr) + 543 : "";
-  return `${shortMonth} ${thaiYear}`;
+  return formatThaiMonthYearShort(ym);
 }
 
 interface ExpensesManagerProps {
@@ -592,7 +556,7 @@ export function ExpensesManager({
         throw new Error(json.error || "ไม่สามารถบันทึกได้");
       }
       toast.success(
-        `บันทึกยอด ${editingCell.category.name} (${editingCell.yearMonth}) สำเร็จ`,
+        `บันทึกยอด ${editingCell.category.name} (${formatThaiMonthYearShort(editingCell.yearMonth)}) สำเร็จ`,
       );
       setCellEditOpen(false);
       setEditingCell(null);
@@ -744,7 +708,7 @@ export function ExpensesManager({
       const rec = json.record as ExpenseRecord | undefined;
       toast.success(
         useDate
-          ? `กำหนดเดือนที่ใช้ ${rec?.documentNo || ""} เป็น ${formatThaiMonthYear(useDate)} สำเร็จ`
+          ? `กำหนดเดือนที่ใช้ ${rec?.documentNo || ""} เป็น ${formatThaiMonthYearShort(useDate)} สำเร็จ`
           : `ล้างเดือนที่ใช้ ${rec?.documentNo || ""} แล้ว`,
       );
       if (rec) {
@@ -933,28 +897,34 @@ export function ExpensesManager({
             ]}
           />
 
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {periodControl}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="min-h-10 grow gap-1.5 px-3.5 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs rounded-lg sm:grow-0"
-              onClick={() => setManageCategoriesOpen(true)}
-            >
-              <Settings2Icon className="size-3.5 text-slate-500" />
-              จัดการหมวดหมู่ ({categories.length})
-            </Button>
+          <div className="flex w-full flex-col gap-2.5 lg:w-auto lg:flex-row lg:items-center lg:justify-end lg:gap-2">
+            {periodControl && (
+              <div className="w-full min-w-0 [&>*]:w-full lg:w-auto lg:shrink-0 lg:[&>*]:w-auto">
+                {periodControl}
+              </div>
+            )}
+            <div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row lg:items-center lg:gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10 w-full justify-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs rounded-lg lg:w-auto"
+                onClick={() => setManageCategoriesOpen(true)}
+              >
+                <Settings2Icon className="size-3.5 text-slate-500" />
+                จัดการหมวดหมู่ ({categories.length})
+              </Button>
 
-            <Button
-              type="button"
-              size="sm"
-              className="min-h-10 grow gap-1.5 px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg sm:grow-0"
-              onClick={() => openCreateRecordModal()}
-            >
-              <PlusIcon className="size-4" />
-              สร้าง{docLabel}ใหม่
-            </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="min-h-10 w-full justify-center gap-1.5 whitespace-nowrap px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg lg:w-auto"
+                onClick={() => openCreateRecordModal()}
+              >
+                <PlusIcon className="size-4" />
+                สร้าง{docLabel}ใหม่
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -1013,17 +983,17 @@ export function ExpensesManager({
         {/* TAB 1: Monthly Overview Table (Compact, fixed columns, expandable rows) */}
         <TabsContent value="table" className="mt-2 flex flex-col gap-3">
           {/* Year Filter Bar */}
-          <Card className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white border border-slate-200 shadow-2xs rounded-xl">
-            <div className="flex flex-wrap items-center gap-2">
+          <Card className="flex flex-col gap-3 p-3 bg-white border border-slate-200 shadow-2xs rounded-xl lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex w-full flex-col gap-2 lg:w-auto lg:flex-row lg:flex-wrap lg:items-center">
               <span className="text-xs font-bold text-slate-700">
                 ปีที่แสดง:
               </span>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex w-full flex-wrap gap-1.5 lg:w-auto">
                 <Button
                   type="button"
                   size="sm"
                   className={cn(
-                    "h-7.5 px-3 text-xs font-semibold rounded-lg transition-all",
+                    "min-h-10 whitespace-nowrap px-3 text-xs font-semibold rounded-lg transition-all lg:h-7.5 lg:min-h-0",
                     selectedYear === "all"
                       ? "bg-[#fe2c55] text-white hover:bg-[#e0264b] shadow-2xs"
                       : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900",
@@ -1038,7 +1008,7 @@ export function ExpensesManager({
                     type="button"
                     size="sm"
                     className={cn(
-                      "h-7.5 px-3 text-xs font-semibold rounded-lg transition-all",
+                      "min-h-10 whitespace-nowrap px-3 text-xs font-semibold rounded-lg transition-all lg:h-7.5 lg:min-h-0",
                       selectedYear === yr
                         ? "bg-[#fe2c55] text-white hover:bg-[#e0264b] shadow-2xs"
                         : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900",
@@ -1051,14 +1021,523 @@ export function ExpensesManager({
               </div>
             </div>
 
-            <span className="text-xs text-slate-500 font-medium">
+            <span className="text-xs text-slate-500 font-medium break-words">
               💡 คลิกที่แถวของแต่ละเดือนเพื่อดูการ์ดรายจ่ายและกรอกตัวเลข
             </span>
           </Card>
 
           {/* Table Container - Fixed, readable width, will never overflow sideways */}
           <Card className="overflow-hidden border border-slate-200 bg-white shadow-2xs rounded-xl">
-            <div className="overflow-x-auto">
+            {/* จอต่ำกว่า 1536px (รวมแท็บเล็ต/เดสก์ท็อปแคบ): การ์ดแทนตารางสรุป 11 คอลัมน์ */}
+            <div className="flex flex-col gap-2 p-2.5 min-[1536px]:hidden print:hidden">
+              {rows.length === 0 ? (
+                <div className="rounded-xl border border-border bg-card p-4 text-center text-[12.5px] text-foreground">
+                  ไม่พบข้อมูลบิลหรือรายได้ในช่วงเวลาที่เลือก
+                </div>
+              ) : (
+                rows.map((row) => {
+                  const isExpanded = !!expandedMonths[row.yearMonth];
+                  const activeCategoriesCount = Object.values(
+                    row.categoryAmounts,
+                  ).filter((amt) => amt > 0).length;
+
+                  return (
+                    <div
+                      key={row.yearMonth}
+                      className={cn(
+                        "rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground",
+                        isExpanded && "border-rose-200",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => toggleMonthExpand(row.yearMonth)}
+                        className="flex min-h-11 w-full items-start justify-between gap-2 text-left"
+                      >
+                        <span className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-slate-900">
+                          <span
+                            className={
+                              isExpanded ? "text-[#fe2c55]" : "text-slate-400"
+                            }
+                          >
+                            {isExpanded ? (
+                              <ChevronUpIcon className="size-4 shrink-0" />
+                            ) : (
+                              <ChevronDownIcon className="size-4 shrink-0" />
+                            )}
+                          </span>
+                          <span
+                            className="truncate"
+                            title={formatThaiYearMonth(row.yearMonth)}
+                          >
+                            {formatThaiYearMonthShort(row.yearMonth)}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span
+                            className={cn(
+                              "block font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap",
+                              row.netRemaining >= 0
+                                ? "text-emerald-600"
+                                : "text-rose-600",
+                            )}
+                          >
+                            {formatTHB(row.netRemaining)}
+                          </span>
+                          <span className="block text-[12px] text-muted-foreground">
+                            กำไรคงเหลือสุทธิ
+                          </span>
+                        </span>
+                      </button>
+
+                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2 text-right tabular-nums sm:grid-cols-3">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รับ TikTok
+                          </span>
+                          <span className="font-mono text-[12.5px] text-slate-600">
+                            {formatTHB(row.tiktokPayout)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รับ Shopee
+                          </span>
+                          <span className="font-mono text-[12.5px] text-slate-600">
+                            {formatTHB(row.shopeePayout)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รับ Facebook
+                          </span>
+                          <span className="font-mono text-[12.5px] text-slate-600">
+                            {formatTHB(row.facebookPayout)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รับ Lazada
+                          </span>
+                          <span className="font-mono text-[12.5px] text-slate-600">
+                            {formatTHB(row.lazadaPayout ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รับ LINE OA
+                          </span>
+                          <span className="font-mono text-[12.5px] text-slate-600">
+                            {formatTHB(row.linePayout ?? 0)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รวมรับทุกแฟลตฟอร์ม
+                          </span>
+                          <span className="font-mono text-[12.5px] font-bold text-slate-900">
+                            {formatTHB(row.totalPlatformPayout)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รวมรายจ่ายบริษัท
+                          </span>
+                          <span className="font-mono text-[12.5px] font-bold text-rose-600">
+                            {formatTHB(row.totalExpenses)}
+                          </span>
+                          <span className="text-[12px] font-normal text-slate-500">
+                            {activeCategoriesCount} จาก {categories.length}{" "}
+                            หมวด
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            กำไรคงเหลือสุทธิ
+                          </span>
+                          <span
+                            className={cn(
+                              "font-mono text-[12.5px] font-bold",
+                              row.netRemaining >= 0
+                                ? "text-emerald-600"
+                                : "text-rose-600",
+                            )}
+                          >
+                            {formatTHB(row.netRemaining)}
+                          </span>
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            สัดส่วน %
+                          </span>
+                          <span className="font-mono text-[12.5px] font-semibold text-slate-600">
+                            {row.profitMarginPercent !== null
+                              ? `${row.profitMarginPercent.toFixed(1)}%`
+                              : "-"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        className={cn(
+                          "mt-2 min-h-10 w-full gap-1 whitespace-nowrap text-xs font-bold rounded-lg transition-all",
+                          isExpanded
+                            ? "bg-[#fe2c55] text-white hover:bg-[#e0264b] shadow-2xs"
+                            : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900",
+                        )}
+                        onClick={() => toggleMonthExpand(row.yearMonth)}
+                      >
+                        {isExpanded ? "ซ่อน" : "ดู/กรอก"}
+                        {isExpanded ? (
+                          <ChevronUpIcon className="size-3.5" />
+                        ) : (
+                          <ChevronDownIcon className="size-3.5" />
+                        )}
+                      </Button>
+
+                      {isExpanded && (
+                        <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
+                          <div className="flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="size-2 rounded-full bg-[#fe2c55]" />
+                              <strong className="text-[13px] font-bold text-slate-900">
+                                รายจ่ายประจำเดือน{" "}
+                                {formatThaiYearMonth(row.yearMonth)}
+                              </strong>
+                              <Badge
+                                variant="outline"
+                                className="text-[12px] font-semibold bg-white border-rose-200 text-rose-700"
+                              >
+                                รวม {formatTHB(row.totalExpenses)}
+                              </Badge>
+                            </div>
+
+                            <div className="grid w-full grid-cols-2 gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="min-h-10 w-full gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
+                                onClick={() => {
+                                  openCreateRecordModal({
+                                    entryDate: `${row.yearMonth}-01`,
+                                  });
+                                }}
+                                disabled={categories.length === 0}
+                              >
+                                <PlusIcon className="size-3 text-[#fe2c55]" />
+                                เพิ่มบิลย่อยในเดือนนี้
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-10 w-full gap-1 whitespace-nowrap px-2.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                                onClick={() =>
+                                  handleOpenMonthDetail(row.yearMonth)
+                                }
+                              >
+                                <FileTextIcon className="size-3 text-slate-500" />
+                                ดูรายการบิลทั้งหมด
+                              </Button>
+
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="min-h-10 w-full gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
+                                onClick={() => handleOpenPrint(row.yearMonth)}
+                              >
+                                <PrinterIcon className="size-3 text-[#fe2c55]" />
+                                พิมพ์งบเดือนนี้
+                              </Button>
+                            </div>
+                          </div>
+
+                          {categories.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center shadow-2xs">
+                              <div className="flex size-10 items-center justify-center rounded-full bg-rose-50 text-[#fe2c55]">
+                                <FolderPlusIcon className="size-5 stroke-[1.75]" />
+                              </div>
+                              <p className="text-[12.5px] font-bold text-slate-800">
+                                ยังไม่มีหมวดหมู่รายจ่ายในระบบ
+                              </p>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="min-h-10 w-full gap-1.5 whitespace-nowrap px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs rounded-lg"
+                                onClick={() => setAddCategoryOpen(true)}
+                              >
+                                <PlusIcon className="size-4" />
+                                เพิ่มหมวดหมู่แรก
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {categories.map((cat) => {
+                                const amt = row.categoryAmounts[cat.id] ?? 0;
+                                const direct = row.directAmounts[cat.id] ?? 0;
+                                const count = row.categoryItemCounts[cat.id] ?? 0;
+
+                                return (
+                                  <div
+                                    key={cat.id}
+                                    className={cn(
+                                      "flex flex-col justify-between gap-2 rounded-xl p-3 border transition-all bg-white shadow-2xs",
+                                      amt > 0
+                                        ? "border-rose-200/90"
+                                        : "border-slate-200/90",
+                                    )}
+                                  >
+                                    <div className="flex items-start justify-between gap-1.5">
+                                      <span
+                                        className="break-words text-xs font-bold text-slate-800"
+                                        title={cat.name}
+                                      >
+                                        {cat.name}
+                                      </span>
+                                      <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                          <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-10 shrink-0 p-0 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md lg:size-6"
+                                            aria-label={`จัดการหมวดหมู่ ${cat.name}`}
+                                          >
+                                            <MoreVerticalIcon className="size-3.5" />
+                                          </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                          align="end"
+                                          className="w-36 bg-white border border-slate-200 shadow-md"
+                                        >
+                                          <DropdownMenuItem
+                                            className="min-h-10"
+                                            onClick={() => {
+                                              setCategoryToEdit(cat);
+                                              setEditCategoryName(cat.name);
+                                              setEditCategoryOpen(true);
+                                            }}
+                                          >
+                                            <Edit2Icon className="mr-2 size-3.5" />
+                                            แก้ไขชื่อหมวด
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem
+                                            className="min-h-10 text-rose-600 focus:text-rose-600"
+                                            onClick={() => {
+                                              setCategoryToDelete(cat);
+                                              setDeleteCategoryOpen(true);
+                                            }}
+                                          >
+                                            <Trash2Icon className="mr-2 size-3.5 text-rose-600" />
+                                            ลบหมวดหมู่นี้
+                                          </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                      </DropdownMenu>
+                                    </div>
+
+                                    <div className="flex items-baseline justify-between gap-2">
+                                      <span
+                                        className={cn(
+                                          "font-mono text-base font-bold tabular-nums",
+                                          amt > 0
+                                            ? "text-rose-600"
+                                            : "text-slate-400",
+                                        )}
+                                      >
+                                        {amt > 0 ? formatTHB(amt) : "฿0.00"}
+                                      </span>
+
+                                      {count > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleOpenMonthDetail(
+                                              row.yearMonth,
+                                              cat,
+                                            )
+                                          }
+                                          className="min-h-10 text-[12px] font-semibold text-[#fe2c55] underline underline-offset-2 hover:opacity-80"
+                                        >
+                                          {count} รายการย่อย
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div className="pt-2 border-t border-slate-100">
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="min-h-10 w-full whitespace-nowrap text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-[#fe2c55] hover:text-white hover:border-[#fe2c55] transition-colors shadow-2xs rounded-lg"
+                                        onClick={() => {
+                                          setEditingCell({
+                                            yearMonth: row.yearMonth,
+                                            category: cat,
+                                            currentAmount: amt,
+                                            currentDirect: direct,
+                                            itemCount: count,
+                                          });
+                                          setCellAmountInput(
+                                            direct > 0 ? String(direct) : "",
+                                          );
+                                          setCellNoteInput("");
+                                          setCellEditOpen(true);
+                                        }}
+                                      >
+                                        <Edit2Icon className="mr-1.5 size-3" />
+                                        กรอก/แก้ไขยอด
+                                      </Button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
+                              <button
+                                type="button"
+                                onClick={() => setAddCategoryOpen(true)}
+                                className="flex min-h-11 flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-300 bg-white p-3 text-center text-slate-600 transition-all hover:border-[#fe2c55] hover:bg-rose-50/30 hover:text-[#fe2c55] cursor-pointer shadow-2xs group"
+                              >
+                                <span className="flex size-7 items-center justify-center rounded-full bg-slate-100 text-slate-500 group-hover:bg-rose-100 group-hover:text-[#fe2c55] transition-colors">
+                                  <PlusIcon className="size-4" />
+                                </span>
+                                <span className="text-xs font-bold">
+                                  + เพิ่มหมวดหมู่ใหม่
+                                </span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+
+              {rows.length > 0 && (
+                <div className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[13px] font-bold">
+                      รวมสะสมทั้งหมด
+                    </span>
+                    <span
+                      className={cn(
+                        "font-mono text-[13px] font-bold tabular-nums whitespace-nowrap",
+                        stats.netRemaining >= 0
+                          ? "text-emerald-700"
+                          : "text-rose-700",
+                      )}
+                    >
+                      {formatTHB(stats.netRemaining)}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-2.5 py-2 text-right tabular-nums sm:grid-cols-3">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รับ TikTok
+                      </span>
+                      <span className="font-mono text-[12.5px] text-slate-600">
+                        {formatTHB(
+                          rows.reduce((sum, r) => sum + r.tiktokPayout, 0),
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รับ Shopee
+                      </span>
+                      <span className="font-mono text-[12.5px] text-slate-600">
+                        {formatTHB(
+                          rows.reduce((sum, r) => sum + r.shopeePayout, 0),
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รับ Facebook
+                      </span>
+                      <span className="font-mono text-[12.5px] text-slate-600">
+                        {formatTHB(
+                          rows.reduce((sum, r) => sum + r.facebookPayout, 0),
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รับ Lazada
+                      </span>
+                      <span className="font-mono text-[12.5px] text-slate-600">
+                        {formatTHB(
+                          rows.reduce(
+                            (sum, r) => sum + (r.lazadaPayout ?? 0),
+                            0,
+                          ),
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รับ LINE OA
+                      </span>
+                      <span className="font-mono text-[12.5px] text-slate-600">
+                        {formatTHB(
+                          rows.reduce(
+                            (sum, r) => sum + (r.linePayout ?? 0),
+                            0,
+                          ),
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รวมรับทุกแฟลตฟอร์ม
+                      </span>
+                      <span className="font-mono text-[12.5px] font-bold text-slate-900">
+                        {formatTHB(stats.totalPlatformPayout)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        รวมรายจ่ายบริษัท
+                      </span>
+                      <span className="font-mono text-[12.5px] font-bold text-rose-800">
+                        {formatTHB(stats.totalExpenses)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        กำไรคงเหลือสุทธิ
+                      </span>
+                      <span
+                        className={cn(
+                          "font-mono text-[12.5px] font-bold",
+                          stats.netRemaining >= 0
+                            ? "text-emerald-700"
+                            : "text-rose-700",
+                        )}
+                      >
+                        {formatTHB(stats.netRemaining)}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        สัดส่วน %
+                      </span>
+                      <span className="font-mono text-[12.5px] font-bold text-slate-900">
+                        {stats.profitMarginPercent !== null
+                          ? `${stats.profitMarginPercent.toFixed(1)}%`
+                          : "-"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="hidden overflow-x-auto min-[1536px]:block print:block">
               <Table variant="default" className="min-w-[920px] text-xs">
                 <TableHeader sticky={false} className="bg-[#f8fafc] border-b border-slate-200">
                   <TableRow className="border-b border-slate-200">
@@ -1231,7 +1710,7 @@ export function ExpensesManager({
                               <TableCell colSpan={11} className="p-4 sm:p-5">
                                 <div className="flex flex-col gap-3.5">
                                   {/* Sub-header inside expanded month */}
-                                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
+                                  <div className="flex flex-col gap-2 border-b border-slate-200/80 pb-3 lg:flex-row lg:items-center lg:justify-between">
                                     <div className="flex items-center gap-2">
                                       <span className="size-2 rounded-full bg-[#fe2c55]" />
                                       <strong className="text-xs font-bold text-slate-900">
@@ -1242,12 +1721,12 @@ export function ExpensesManager({
                                       </Badge>
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto lg:flex-wrap lg:items-center">
                                       <Button
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        className="h-7.5 gap-1.5 px-3 text-[11px] font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
+                                        className="min-h-10 w-full gap-1.5 whitespace-nowrap px-3 text-[11px] font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs lg:h-7.5 lg:min-h-0 lg:w-auto"
                                         onClick={() => {
                                           openCreateRecordModal({
                                             entryDate: `${row.yearMonth}-01`,
@@ -1263,7 +1742,7 @@ export function ExpensesManager({
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        className="h-7.5 gap-1 px-2.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                                        className="min-h-10 w-full gap-1 whitespace-nowrap px-2.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 lg:h-7.5 lg:min-h-0 lg:w-auto"
                                         onClick={() => handleOpenMonthDetail(row.yearMonth)}
                                       >
                                         <FileTextIcon className="size-3 text-slate-500" />
@@ -1274,7 +1753,7 @@ export function ExpensesManager({
                                         type="button"
                                         variant="outline"
                                         size="sm"
-                                        className="h-7.5 gap-1.5 px-2.5 text-[11px] font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs"
+                                        className="min-h-10 w-full gap-1.5 whitespace-nowrap px-2.5 text-[11px] font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs lg:h-7.5 lg:min-h-0 lg:w-auto"
                                         onClick={() => handleOpenPrint(row.yearMonth)}
                                       >
                                         <PrinterIcon className="size-3 text-[#fe2c55]" />
@@ -1535,8 +2014,67 @@ export function ExpensesManager({
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                <Table variant="default" className="min-w-[520px] text-xs">
+                <>
+                  {/* Mobile / Tablet (< lg): card list */}
+                  <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
+                    {categories.map((cat, idx) => (
+                      <div
+                        key={cat.id}
+                        className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="min-w-0 break-words text-[13px] font-bold">
+                            {idx + 1}. {cat.name}
+                          </span>
+                          <span className="shrink-0 font-mono text-[12.5px] font-semibold tabular-nums text-slate-700">
+                            {cat.accountCode || "-"}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex flex-col gap-0.5">
+                          <span className="text-[12px] text-muted-foreground">
+                            รหัสผังบัญชี
+                          </span>
+                          <span className="font-mono text-[12.5px] break-words tabular-nums text-foreground">
+                            {cat.accountCode || "-"}
+                          </span>
+                        </div>
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-h-10 w-full whitespace-nowrap text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                            onClick={() => {
+                              setCategoryToEdit(cat);
+                              setEditCategoryName(cat.name);
+                              setEditCategoryAccountCode(cat.accountCode || "");
+                              setEditCategoryColor(cat.color || "slate");
+                              setEditCategoryOpen(true);
+                            }}
+                          >
+                            <Edit2Icon className="mr-1 size-3.5" />
+                            แก้ไข
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-h-10 w-full whitespace-nowrap text-xs font-semibold text-rose-600 border-rose-200 hover:text-rose-700 hover:bg-rose-50"
+                            onClick={() => {
+                              setCategoryToDelete(cat);
+                              setDeleteCategoryOpen(true);
+                            }}
+                          >
+                            <Trash2Icon className="mr-1 size-3.5" />
+                            ลบ
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden overflow-x-auto min-[1360px]:block print:block">
+                  <Table variant="default" className="min-w-[520px] text-xs">
                   <TableHeader sticky={false} className="bg-[#f8fafc] border-b border-slate-200">
                     <TableRow>
                       <TableHead sticky={false} className="w-12 text-center font-bold text-slate-700">#</TableHead>
@@ -1594,7 +2132,8 @@ export function ExpensesManager({
                     ))}
                   </TableBody>
                 </Table>
-                </div>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -2025,7 +2564,7 @@ export function ExpensesManager({
                 </p>
               </div>
             ) : (
-              <div className="flex flex-col gap-2 overflow-y-auto max-h-[calc(100vh-200px)]">
+              <div className="flex flex-col gap-2 overflow-y-auto max-h-[calc(100dvh-200px)]">
                 {sheetRecords.map((rec) => (
                   <div
                     key={rec.id}
@@ -2083,19 +2622,19 @@ export function ExpensesManager({
       <Dialog open={printOpen} onOpenChange={setPrintOpen}>
         <DialogContent className="sm:max-w-[840px] max-w-[calc(100%-1.5rem)] w-full max-h-[92vh] overflow-y-auto p-0 bg-white border border-slate-200 shadow-2xl print:border-none print:shadow-none print:p-0 print:m-0 print:max-w-none print:max-h-none print:overflow-visible">
           {/* Header Action Bar (hidden when printing) */}
-          <div className="no-print sticky top-0 z-30 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f8fafc] px-5 py-3 shadow-2xs">
-            <div className="flex items-center gap-2">
+          <div className="no-print sticky top-0 z-30 flex flex-col gap-2 border-b border-slate-200 bg-[#f8fafc] px-5 py-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 items-center gap-2">
               <PrinterIcon className="size-4 text-[#fe2c55]" />
               <span className="text-sm font-bold text-slate-800">
                 พรีวิวรายงานงบรายรับ-รายจ่าย · {printMonth ? formatThaiYearMonth(printMonth) : ""}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto lg:items-center">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                className="min-h-10 w-full whitespace-nowrap px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 lg:h-8 lg:min-h-0 lg:w-auto"
                 onClick={() => setPrintOpen(false)}
               >
                 ปิดหน้าต่าง
@@ -2103,7 +2642,7 @@ export function ExpensesManager({
               <Button
                 type="button"
                 size="sm"
-                className="h-8 gap-1.5 px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs"
+                className="min-h-10 w-full gap-1.5 whitespace-nowrap px-4 text-xs font-bold bg-[#fe2c55] hover:bg-[#e0264b] text-white shadow-xs lg:h-8 lg:min-h-0 lg:w-auto"
                 onClick={() => window.print()}
               >
                 <PrinterIcon className="size-3.5" />

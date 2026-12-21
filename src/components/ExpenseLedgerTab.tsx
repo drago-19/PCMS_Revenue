@@ -59,7 +59,7 @@ import type {
   ExpensePaymentStatus,
   ExpenseRecord,
 } from "@/lib/expenses";
-import { formatTHB, formatThaiMonthYear } from "@/lib/format";
+import { formatTHB, formatThaiMonthYearShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function formatThaiDateDMY(isoDate: string): string {
@@ -302,7 +302,7 @@ export function ExpenseLedgerTab({
       ...targetRows.map((r) =>
         [
           formatThaiDateDMY(r.entryDate),
-          r.useDate ? formatThaiMonthYear(r.useDate) : "",
+          r.useDate ? formatThaiMonthYearShort(r.useDate) : "",
           r.documentNo,
           r.vendorName || r.title,
           r.vendorTaxId ? `'${r.vendorTaxId}` : "",
@@ -402,7 +402,7 @@ export function ExpenseLedgerTab({
       {/* Unified Single-Card Toolbar (FlowAccount Style) */}
       <div className="flex flex-col gap-3 border-b border-slate-200 bg-white p-3.5 sm:px-4">
         {/* Top Row: Status Pills on Left + Filters & Search & Export on Right */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
           {/* Status Filter: dropdown บนจอแคบ / ปุ่มกลมบนจอใหญ่ */}
           <TabSelect
             ariaLabel="กรองตามสถานะบิล"
@@ -521,12 +521,12 @@ export function ExpenseLedgerTab({
           </div>
 
           {/* Right Controls: Month, Category, Search, Export */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-2 2xl:w-auto 2xl:flex-nowrap">
             {/* Month Filter */}
             <Select value={monthFilter} onValueChange={setMonthFilter}>
               <SelectTrigger
                 aria-label="กรองตามเดือน"
-                className="h-8.5 w-full sm:w-[165px] rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold shadow-2xs"
+                className="h-10 w-full rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold shadow-2xs lg:h-8.5 lg:w-[180px] 2xl:w-[165px]"
               >
                 <SelectValue placeholder="ทุกเดือน" />
               </SelectTrigger>
@@ -550,7 +550,7 @@ export function ExpenseLedgerTab({
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
               <SelectTrigger
                 aria-label="กรองตามหมวดหมู่บัญชี"
-                className="h-8.5 w-full sm:w-[185px] rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold shadow-2xs"
+                className="h-10 w-full rounded-lg border-slate-200 bg-white px-2.5 text-xs font-semibold shadow-2xs lg:h-8.5 lg:w-[210px] 2xl:w-[185px]"
               >
                 <SelectValue placeholder="ทุกหมวดหมู่" />
               </SelectTrigger>
@@ -573,14 +573,14 @@ export function ExpenseLedgerTab({
             </Select>
 
             {/* Search Input */}
-            <div className="relative w-full sm:w-[220px]">
+            <div className="relative w-full lg:min-w-[200px] lg:flex-1 2xl:w-[240px] 2xl:flex-none">
               <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ค้นหาเลข EXP, ผู้จำหน่าย..."
-                className="h-8.5 pl-8 pr-7 text-xs border-slate-200 bg-white rounded-lg"
+                className="h-10 pl-8 pr-7 text-xs border-slate-200 bg-white rounded-lg lg:h-8.5"
               />
               {searchQuery && (
                 <button
@@ -605,7 +605,7 @@ export function ExpenseLedgerTab({
                   setCategoryFilter("all");
                   setSearchQuery("");
                 }}
-                className="h-8.5 px-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg"
+                className="h-10 w-full whitespace-nowrap px-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-lg lg:h-8.5 lg:w-auto"
               >
                 ล้างตัวกรอง
               </Button>
@@ -618,7 +618,7 @@ export function ExpenseLedgerTab({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8.5 gap-1.5 px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs rounded-lg"
+                  className="h-10 w-full justify-center gap-1.5 whitespace-nowrap px-3 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-2xs rounded-lg lg:h-8.5 lg:w-auto"
                 >
                   <DownloadIcon className="size-3.5 text-emerald-600" />
                   ส่งออก Excel
@@ -678,8 +678,484 @@ export function ExpenseLedgerTab({
           </Button>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <Table className="text-xs md:min-w-[900px]">
+        <>
+          {/* Mobile / Tablet (< lg): card list instead of wide table */}
+          <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
+            {filteredRecords.map((rec) => {
+              const isVoid = rec.paymentStatus === "void";
+              const billCategories = rec.items.filter(
+                (it, i, arr) =>
+                  arr.findIndex((x) => x.categoryId === it.categoryId) === i,
+              );
+              return (
+                <div
+                  key={rec.id}
+                  onClick={() => onPrintVoucher(rec)}
+                  title="คลิกที่ใดในแถวเพื่อดู / พิมพ์ใบสำคัญจ่าย"
+                  className={cn(
+                    "min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground active:bg-muted/50",
+                    isVoid && "opacity-60",
+                  )}
+                >
+                  {/* Header: document no + net amount */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPrintVoucher(rec);
+                        }}
+                        className="inline-flex flex-wrap items-center gap-1.5 font-mono text-[13px] font-bold text-slate-900 hover:text-[#fe2c55] transition-colors group"
+                        title="คลิกเพื่อดู / พิมพ์ใบสำคัญจ่าย"
+                      >
+                        <span
+                          className={cn(
+                            "size-2 rounded-full shrink-0",
+                            rec.paymentStatus === "paid"
+                              ? "bg-emerald-500"
+                              : rec.paymentStatus === "pending"
+                                ? "bg-amber-500"
+                                : "bg-slate-400",
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            "break-all",
+                            isVoid && "line-through text-slate-400",
+                          )}
+                        >
+                          {rec.documentNo}
+                        </span>
+                        <FileTextIcon className="size-3.5 text-sky-600 group-hover:text-[#fe2c55] shrink-0" />
+                      </button>
+                    </div>
+                    <div className="flex shrink-0 items-center justify-end gap-1 font-semibold tabular-nums whitespace-nowrap">
+                      <span
+                        className={cn(
+                          "font-mono text-[13px] font-semibold tabular-nums whitespace-nowrap",
+                          isVoid
+                            ? "line-through text-slate-400"
+                            : "text-slate-900",
+                        )}
+                      >
+                        {formatTHB(rec.amount)}
+                      </span>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`ดูรายละเอียดภาษี ${rec.documentNo}`}
+                            className="text-sky-600 hover:text-sky-700 p-1 rounded"
+                          >
+                            <InfoIcon className="size-3.5" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent
+                          side="left"
+                          className="bg-slate-900 text-white border-slate-800 p-2.5 text-xs shadow-xl rounded-lg"
+                        >
+                          <div className="flex flex-col gap-1 min-w-[180px]">
+                            <div className="flex justify-between gap-4">
+                              <span className="text-slate-300">ก่อนภาษี:</span>
+                              <span className="font-mono font-semibold">
+                                {formatTHB(rec.subtotalAmount)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between gap-4">
+                              <span className="text-slate-300">
+                                ภาษีมูลค่าเพิ่ม 7%:
+                              </span>
+                              <span className="font-mono text-sky-300">
+                                {formatTHB(rec.vatAmount)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between gap-4 border-t border-slate-700 pt-1">
+                              <span className="font-bold">รวมค่าใช้จ่าย:</span>
+                              <span className="font-mono font-bold">
+                                {formatTHB(rec.amount)}
+                              </span>
+                            </div>
+                            {rec.whtAmount > 0 && (
+                              <div className="flex justify-between gap-4 text-purple-300">
+                                <span>หัก ณ ที่จ่าย ({rec.whtRate}%):</span>
+                                <span className="font-mono">
+                                  -{formatTHB(rec.whtAmount)}
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex justify-between gap-4 border-t border-slate-700 pt-1 text-emerald-300 font-bold">
+                              <span>จ่ายสุทธิจริง:</span>
+                              <span className="font-mono">
+                                {formatTHB(rec.netPaidAmount)}
+                              </span>
+                            </div>
+                          </div>
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </div>
+
+                  {/* Date + receipt thumbnail */}
+                  <div className="mt-2 grid grid-cols-[1fr_auto] items-start gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[12px] text-muted-foreground">
+                        วันที่เอกสาร
+                      </span>
+                      <span className="font-mono text-[12.5px] font-semibold tabular-nums text-slate-700">
+                        {formatThaiDateDMY(rec.entryDate)}
+                      </span>
+                      {rec.useDate ? (
+                        <span className="text-[12px] font-medium text-emerald-700">
+                          ใช้ {formatThaiMonthYearShort(rec.useDate)}
+                        </span>
+                      ) : (
+                        <span className="text-[12px] font-medium text-amber-600">
+                          ยังไม่กำหนดเดือนที่ใช้
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="text-[12px] text-muted-foreground">
+                        ใบเสร็จ
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPreviewReceipt(rec);
+                        }}
+                        title={
+                          rec.attachmentUrl
+                            ? "คลิกเพื่อดูรูปใบเสร็จแนบ"
+                            : "คลิกเพื่อดูรายละเอียด / แนบรูปใบเสร็จ"
+                        }
+                        aria-label={`ดูใบเสร็จ ${rec.documentNo}`}
+                        className={cn(
+                          "flex size-10 items-center justify-center rounded-lg border transition-all overflow-hidden",
+                          rec.attachmentUrl
+                            ? "border-emerald-300 bg-emerald-50/40 hover:ring-2 hover:ring-emerald-400 shadow-2xs"
+                            : "border-slate-200 bg-slate-100/80 text-slate-400 hover:border-slate-300 hover:text-slate-600",
+                        )}
+                      >
+                        {rec.attachmentUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={rec.attachmentUrl}
+                            alt={rec.documentNo}
+                            className="size-full object-cover"
+                          />
+                        ) : (
+                          <ImageIcon className="size-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Vendor + items */}
+                  <div className="mt-2 flex flex-col gap-1">
+                    <span className="text-[12px] text-muted-foreground">
+                      ชื่อผู้จำหน่าย / รายการค่าใช้จ่าย
+                    </span>
+                    <div className="flex min-w-0 flex-col gap-0.5 text-left">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[12.5px] font-bold text-slate-900">
+                          {rec.vendorName ||
+                            (rec.items.length > 1
+                              ? "บิลค่าใช้จ่าย"
+                              : rec.title)}
+                        </span>
+                        {rec.items.length > 1 && (
+                          <Badge
+                            variant="outline"
+                            className="px-1.5 py-0 text-[11px] font-bold bg-rose-50 text-[#fe2c55] border-rose-200"
+                          >
+                            {rec.items.length} รายการ
+                          </Badge>
+                        )}
+                        {rec.taxInvoiceNo && (
+                          <Badge
+                            variant="outline"
+                            className="px-1.5 py-0 text-[11px] font-mono bg-slate-50 text-slate-600 border-slate-200"
+                          >
+                            ใบกำกับฯ: {rec.taxInvoiceNo}
+                          </Badge>
+                        )}
+                      </div>
+
+                      {rec.items.length > 1 ? (
+                        <div className="flex flex-col gap-0.5 text-[12px] text-slate-500">
+                          {rec.items.slice(0, 1).map((it, i) => (
+                            <span key={i} className="break-words">
+                              • {it.title || "-"}{" "}
+                              <span className="font-mono text-slate-400 tabular-nums">
+                                {formatTHB(it.amount)}
+                              </span>
+                            </span>
+                          ))}
+                          {rec.items.length > 1 && (
+                            <span className="text-slate-400">
+                              … และอีก {rec.items.length - 1} รายการ
+                              (คลิกที่แถวเพื่อดูทั้งหมด)
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[12px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                          {rec.vendorName && rec.title !== rec.vendorName && (
+                            <span className="break-words">{rec.title}</span>
+                          )}
+                          {rec.vendorTaxId && (
+                            <span className="font-mono text-[11.5px] text-slate-400">
+                              (เลขผู้เสียภาษี {rec.vendorTaxId})
+                            </span>
+                          )}
+                          {rec.note && (
+                            <span className="text-slate-400">
+                              · {rec.note}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {rec.items.length > 1 &&
+                        (rec.vendorTaxId || rec.note) && (
+                          <div className="text-[12px] text-slate-400 flex flex-wrap items-center gap-1.5">
+                            {rec.vendorTaxId && (
+                              <span className="font-mono text-[11.5px]">
+                                (เลขผู้เสียภาษี {rec.vendorTaxId})
+                              </span>
+                            )}
+                            {rec.note && <span>· {rec.note}</span>}
+                          </div>
+                        )}
+                    </div>
+                  </div>
+
+                  {/* Categories */}
+                  <div className="mt-2 flex flex-col gap-1">
+                    <span className="text-[12px] text-muted-foreground">
+                      หมวดหมู่
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {billCategories.slice(0, 1).map((it) => (
+                        <Badge
+                          key={it.categoryId}
+                          variant="outline"
+                          className={cn(
+                            "font-semibold text-[11.5px] px-2 py-0.5 max-w-full break-words text-left whitespace-normal",
+                            CATEGORY_BADGE_STYLES[it.categoryColor] ||
+                              CATEGORY_BADGE_STYLES.slate,
+                          )}
+                          title={
+                            it.categoryAccountCode
+                              ? `${it.categoryAccountCode} / ${it.categoryName}`
+                              : it.categoryName
+                          }
+                        >
+                          {it.categoryAccountCode ? (
+                            <span>
+                              <strong className="font-mono">
+                                {it.categoryAccountCode}
+                              </strong>{" "}
+                              / {it.categoryName}
+                            </span>
+                          ) : (
+                            it.categoryName
+                          )}
+                        </Badge>
+                      ))}
+                      {billCategories.length > 1 && (
+                        <Badge
+                          variant="outline"
+                          className="px-1.5 py-0 text-[11px] font-bold bg-slate-50 text-slate-600 border-slate-200 cursor-help"
+                          title={billCategories
+                            .map((c) =>
+                              c.categoryAccountCode
+                                ? `${c.categoryAccountCode} / ${c.categoryName}`
+                                : c.categoryName,
+                            )
+                            .join("\n")}
+                        >
+                          +{billCategories.length - 1}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Status + actions */}
+                  <div className="mt-3 grid grid-cols-[1fr_auto] items-end gap-2">
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <span className="text-[12px] text-muted-foreground">
+                        สถานะ
+                      </span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            disabled={updatingStatusId === rec.id}
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`เปลี่ยนสถานะ ${rec.documentNo}`}
+                            className={cn(
+                              "inline-flex min-h-10 w-full items-center justify-between gap-1.5 rounded-md border px-2.5 text-xs font-bold transition-all",
+                              rec.paymentStatus === "paid"
+                                ? "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
+                                : rec.paymentStatus === "pending"
+                                  ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                                  : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200",
+                            )}
+                          >
+                            <span>
+                              {rec.paymentStatus === "paid"
+                                ? "ชำระเงินแล้ว"
+                                : rec.paymentStatus === "pending"
+                                  ? "รอชำระ"
+                                  : "ยกเลิกแล้ว"}
+                            </span>
+                            <span className="text-[10px] opacity-70">▾</span>
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-40 bg-white border border-slate-200 shadow-lg rounded-lg p-1"
+                        >
+                          <DropdownMenuItem
+                            onClick={() => onStatusChange(rec.id, "paid")}
+                            className="min-h-10 text-xs font-semibold text-emerald-700 cursor-pointer"
+                          >
+                            <CheckCircle2Icon className="mr-2 size-3.5 text-emerald-600" />
+                            ชำระเงินแล้ว
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => onStatusChange(rec.id, "pending")}
+                            className="min-h-10 text-xs font-semibold text-amber-700 cursor-pointer"
+                          >
+                            <ClockIcon className="mr-2 size-3.5 text-amber-600" />
+                            เตรียมจ่าย (รอชำระ)
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() => onStatusChange(rec.id, "void")}
+                            className="min-h-10 text-xs font-semibold text-slate-500 cursor-pointer"
+                          >
+                            <XCircleIcon className="mr-2 size-3.5 text-slate-400" />
+                            ยกเลิกเอกสาร
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1">
+                      <span className="text-[12px] text-muted-foreground">
+                        จัดการ
+                      </span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`จัดการเอกสาร ${rec.documentNo}`}
+                            className="size-10 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                          >
+                            <MoreHorizontalIcon className="size-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-48 bg-white border border-slate-200 shadow-xl rounded-xl p-1"
+                        >
+                          <DropdownMenuItem
+                            onClick={() => onPrintVoucher(rec)}
+                            className="min-h-10 text-xs font-medium cursor-pointer rounded-lg py-1.5"
+                          >
+                            <PrinterIcon className="mr-2 size-3.5 text-[#fe2c55]" />
+                            ดู / พิมพ์ใบสำคัญจ่าย
+                          </DropdownMenuItem>
+                          {onViewAccounting && (
+                            <DropdownMenuItem
+                              onClick={() => onViewAccounting(rec)}
+                              className="min-h-10 text-xs font-medium cursor-pointer rounded-lg py-1.5"
+                            >
+                              <BookOpenTextIcon className="mr-2 size-3.5 text-sky-600" />
+                              ดูการลงบัญชี (UV/PV)
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onClick={() => onPreviewReceipt(rec)}
+                            className="min-h-10 text-xs font-medium cursor-pointer rounded-lg py-1.5"
+                          >
+                            <ImageIcon className="mr-2 size-3.5 text-emerald-600" />
+                            ดูรูปใบเสร็จแนบ
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => onEditRecord(rec)}
+                            className="min-h-10 text-xs font-medium cursor-pointer rounded-lg py-1.5"
+                          >
+                            <Edit2Icon className="mr-2 size-3.5 text-slate-600" />
+                            แก้ไขเอกสาร
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => onDuplicateRecord(rec)}
+                            className="min-h-10 text-xs font-medium cursor-pointer rounded-lg py-1.5"
+                          >
+                            <CopyIcon className="mr-2 size-3.5 text-sky-600" />
+                            คัดลอกสร้างบิลซ้ำ
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            disabled={deletingRecordId === rec.id}
+                            onClick={() => onDeleteRecord(rec.id)}
+                            className="min-h-10 text-xs font-semibold text-rose-600 focus:text-rose-600 cursor-pointer rounded-lg py-1.5"
+                          >
+                            <Trash2Icon className="mr-2 size-3.5 text-rose-600" />
+                            ลบเอกสารนี้ถาวร
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Footer totals card */}
+            <div className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[13px] font-bold">
+                  รวมเอกสารที่ใช้งาน ({summary.activeCount} ใบ)
+                </span>
+                <span className="font-mono text-[13px] font-black tabular-nums whitespace-nowrap text-rose-700">
+                  {formatTHB(summary.total)}
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-1 gap-2 rounded-lg bg-muted/50 px-2.5 py-2 text-right tabular-nums sm:grid-cols-2">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[12px] text-muted-foreground">
+                    ภาษีซื้อ / หัก ณ ที่จ่าย
+                  </span>
+                  <span className="text-[12.5px] font-mono text-slate-600">
+                    VAT: {formatTHB(summary.vat)} · WHT: {formatTHB(summary.wht)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[12px] text-muted-foreground">
+                    จ่ายจริง
+                  </span>
+                  <span className="text-[12.5px] font-mono font-semibold text-emerald-700">
+                    จ่ายจริง: {formatTHB(summary.netPaid)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden overflow-x-auto min-[1360px]:block print:block">
+            <Table className="text-xs min-[1360px]:min-w-[900px]">
             <TableHeader
               sticky={false}
               className="bg-[#f8fafc] border-b border-slate-200"
@@ -703,7 +1179,7 @@ export function ExpenseLedgerTab({
                 >
                   เลขที่เอกสาร
                 </TableHead>
-                <TableHead sticky={false} className="font-bold text-slate-800">
+                <TableHead sticky={false} className="whitespace-normal font-bold text-slate-800">
                   ชื่อผู้จำหน่าย / รายการค่าใช้จ่าย
                 </TableHead>
                 <TableHead
@@ -799,7 +1275,7 @@ export function ExpenseLedgerTab({
                         <span>{formatThaiDateDMY(rec.entryDate)}</span>
                         {rec.useDate ? (
                           <span className="text-[10px] font-medium text-emerald-700">
-                            ใช้ {formatThaiMonthYear(rec.useDate)}
+                            ใช้ {formatThaiMonthYearShort(rec.useDate)}
                           </span>
                         ) : (
                           <span className="text-[10px] font-medium text-amber-600">
@@ -930,7 +1406,7 @@ export function ExpenseLedgerTab({
                             key={it.categoryId}
                             variant="outline"
                             className={cn(
-                              "font-semibold text-[11px] px-2 py-0.5 max-w-[205px] truncate",
+                              "font-semibold text-[11px] px-2 py-0.5 max-w-[160px] truncate",
                               CATEGORY_BADGE_STYLES[it.categoryColor] ||
                                 CATEGORY_BADGE_STYLES.slate,
                             )}
@@ -1208,7 +1684,8 @@ export function ExpenseLedgerTab({
               </TableRow>
             </TableFooter>
           </Table>
-        </div>
+          </div>
+        </>
       )}
     </Card>
   );
