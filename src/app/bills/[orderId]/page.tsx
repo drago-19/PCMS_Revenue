@@ -64,7 +64,7 @@ export default async function BillDetailPage({
               </Link>
             </Button>
           ) : null}
-          <PrintButton />
+          <PrintButton orderIds={row.invoiceNo ? [row.externalId] : undefined} />
         </div>
       </div>
 
