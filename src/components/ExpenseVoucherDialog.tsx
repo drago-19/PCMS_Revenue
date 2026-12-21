@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ExpenseRecord } from "@/lib/expenses";
-import { formatTHB, formatThaiMonthYear } from "@/lib/format";
+import { formatTHB, formatThaiMonthYearShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
@@ -365,7 +365,7 @@ export function ExpenseVoucherDialog({
                   เดือนที่ใช้:{" "}
                   <span className="font-semibold text-slate-900">
                     {record.useDate
-                      ? formatThaiMonthYear(record.useDate)
+                      ? formatThaiMonthYearShort(record.useDate)
                       : "ยังไม่กำหนด"}
                   </span>
                 </p>

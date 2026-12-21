@@ -7,7 +7,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select";
-import { formatThaiMonthYear } from "@/lib/format";
+import { formatThaiMonthYearShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const NO_MONTH_VALUE = "__none__";
@@ -37,7 +37,7 @@ export function buildUseMonthOptions(
       const ym = `${y}-${String(m).padStart(2, "0")}`;
       options.push({
         value: `${ym}-01`,
-        label: formatThaiMonthYear(ym),
+        label: formatThaiMonthYearShort(ym),
       });
     }
   }
@@ -78,7 +78,7 @@ export function ExpenseUseMonthSelect({
   const options = buildUseMonthOptions(anchorIso, normalized);
   const currentOption = options.find((opt) => opt.value === normalized);
   const displayLabel = normalized
-    ? (currentOption?.label ?? formatThaiMonthYear(normalized))
+    ? (currentOption?.label ?? formatThaiMonthYearShort(normalized))
     : placeholder;
 
   return (

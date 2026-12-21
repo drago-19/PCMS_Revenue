@@ -138,6 +138,31 @@ export function formatThaiMonthYear(value: string): string {
   return `${THAI_MONTHS_FULL[month - 1]} ${Number(match[1]) + 543}`;
 }
 
+/** ชื่อเดือนแบบไทยแบบสั้นที่ใช้บนหน้าจอ — ผู้ใช้เลือกแบบ "มกรา" (19 ธ.ค. 2026) */
+export const THAI_MONTHS_ABBR = [
+  "มกรา",
+  "กุมภา",
+  "มีนา",
+  "เมษา",
+  "พฤษภา",
+  "มิถุนา",
+  "กรกฎา",
+  "สิงหา",
+  "กันยา",
+  "ตุลา",
+  "พฤศจิกา",
+  "ธันวา",
+];
+
+/** เดือนแบบไทยแบบสั้นจากค่า YYYY-MM หรือ YYYY-MM-DD เช่น "มกรา 2569" */
+export function formatThaiMonthYearShort(value: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(value ?? "");
+  if (!match) return "-";
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return "-";
+  return `${THAI_MONTHS_ABBR[month - 1]} ${Number(match[1]) + 543}`;
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "-";
   const date = new Date(iso);
