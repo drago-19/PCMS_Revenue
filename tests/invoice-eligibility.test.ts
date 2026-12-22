@@ -237,6 +237,33 @@ test("ใบที่พิมพ์แล้วคงเลขเดิม · �
   }, t);
 });
 
+test("วันที่พิมพ์ไปบางส่วนแล้วมีไฟล์วันถัดมาเข้ามา → ใบที่เหลือเติมช่องว่างก่อนเลขที่พิมพ์แล้ว (ไม่ถูกดันข้ามวัน)", async (t) => {
+  await withTempSchema(async (c) => {
+    await seed(c, [
+      { id: "A", channel: "TikTok", paid: "2026-10-01" },
+      { id: "B", channel: "TikTok", paid: "2026-10-01" },
+      { id: "C", channel: "TikTok", paid: "2026-10-02" },
+      { id: "D", channel: "TikTok", paid: "2026-10-02" },
+      { id: "E", channel: "TikTok", paid: "2026-10-03" },
+    ]);
+    await syncMonthlyInvoiceRegistry(c);
+    // พิมพ์ไปแล้วบางส่วน: A=1 (10-01), C=3 D=4 (10-02) → เหลือ B=2 (10-01) ยังไม่พิมพ์
+    await c.query(`UPDATE invoice_registry SET printed_at = now() WHERE order_id IN ('A', 'C', 'D')`);
+    // ไฟล์วันถัดมา (10-04) เข้ามาทีหลัง
+    await seed(c, [{ id: "F", channel: "TikTok", paid: "2026-10-04", importId: 2 }]);
+    await syncMonthlyInvoiceRegistry(c, 2);
+    // B ต้องได้เลข 2 (ช่องว่างก่อนเลขที่พิมพ์แล้ว) ไม่ถูกดันไปหลัง D=4; E=5, F=6 ต่อเนื่อง
+    assert.deepEqual(await registry(c), [
+      `A=TT${YM}/00001`,
+      `B=TT${YM}/00002`,
+      `C=TT${YM}/00003`,
+      `D=TT${YM}/00004`,
+      `E=TT${YM}/00005`,
+      `F=TT${YM}/00006`,
+    ]);
+  }, t);
+});
+
 test("H1: sync แบบระบุ importId แตะเฉพาะออเดอร์ของไฟล์นั้น", async (t) => {
   await withTempSchema(async (c) => {
     await seed(c, [
