@@ -38,7 +38,11 @@ import type {
   JournalVoucher,
 } from "@/lib/accounting-types";
 import type { ExpenseRecord, ExpensesOverviewData } from "@/lib/expense-math";
-import { buildInputVatRows, type InputVatRow } from "@/lib/vat-report";
+import {
+  buildInputVatRows,
+  inputVatSourceLabel,
+  type InputVatRow,
+} from "@/lib/vat-report";
 import {
   formatBaht,
   formatThaiDate,
@@ -229,7 +233,7 @@ export function AccountingVatTab({
     });
   }, [accountingData.journals]);
 
-  // 2. รายการภาษีซื้อ (Input VAT 7%) — สมุดรายวันซื้อ (UV) บัญชี 17111 + บิลค่าใช้จ่ายที่มี VAT
+  // 2. รายการภาษีซื้อ (Input VAT 7%) — สมุดรายวันซื้อ (UV)/สมุดรายวันทั่วไป (JV) บัญชี 17111 + บิลค่าใช้จ่ายที่มี VAT
   // ต้องรวมใบลดหนี้ด้วย ไม่งั้นใบสำคัญ UVCN จับคู่กับบิลไม่ได้และช่องเลขผู้เสียภาษีจะว่าง
   const inputVatRows = useMemo<InputVatRow[]>(() => {
     return buildInputVatRows(accountingData.journals, [
@@ -463,7 +467,7 @@ export function AccountingVatTab({
         return [
           r.yearMonth,
           r.entryDate,
-          r.source === "journal" ? "สมุดรายวันซื้อ (UV)" : "บิลค่าใช้จ่าย",
+          inputVatSourceLabel(r, true),
           r.taxInvoiceNo || "-",
           r.documentNo,
           r.vendorName || "-",
@@ -1189,7 +1193,7 @@ export function AccountingVatTab({
         <Card className="overflow-hidden border-border">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3 text-[12.5px]">
             <div className="font-bold text-foreground">
-              รายงานภาษีซื้อ 7% (ผังบัญชี 17111) จากสมุดรายวันซื้อ (UV)
+              รายงานภาษีซื้อ 7% (ผังบัญชี 17111) จากสมุดรายวันซื้อ (UV)/ทั่วไป (JV)
               และบิลค่าใช้จ่าย
               {(onViewJournal || onViewRecord) && (
                 <span className="ml-2 font-normal text-muted-foreground">
@@ -1211,7 +1215,7 @@ export function AccountingVatTab({
                 ยังไม่มีรายการภาษีซื้อ 7% ในงวดที่เลือก
               </div>
               <p className="mt-1 max-w-[560px] text-[12.5px] text-muted-foreground">
-                ภาษีซื้อจากสมุดรายวันซื้อ (UV) ที่เดบิตบัญชี 17111 และบิลค่าใช้จ่ายที่เลือกคำนวณภาษีมูลค่าเพิ่ม 7% จะปรากฏที่นี่โดยอัตโนมัติ — เลือกเดือนที่ใช้ภาษีจากช่องด้านบนเพื่อกรองตามงวด ภ.พ.30
+                ภาษีซื้อจากสมุดรายวันซื้อ (UV) หรือสมุดรายวันทั่วไป (JV) ที่เดบิตบัญชี 17111 และบิลค่าใช้จ่ายที่เลือกคำนวณภาษีมูลค่าเพิ่ม 7% จะปรากฏที่นี่โดยอัตโนมัติ — เลือกเดือนที่ใช้ภาษีจากช่องด้านบนเพื่อกรองตามงวด ภ.พ.30
               </p>
             </div>
           ) : (
@@ -1256,9 +1260,7 @@ export function AccountingVatTab({
                             : "border-slate-200 bg-slate-50 text-slate-700",
                         )}
                       >
-                        {row.source === "journal"
-                          ? "สมุดรายวันซื้อ UV"
-                          : "บิลค่าใช้จ่าย"}
+                        {inputVatSourceLabel(row)}
                       </Badge>
                     </div>
                     <div className="mt-2 flex flex-col gap-1.5">
@@ -1370,9 +1372,7 @@ export function AccountingVatTab({
                                 : "border-slate-200 bg-slate-50 text-slate-700",
                             )}
                           >
-                            {row.source === "journal"
-                              ? "สมุดรายวันซื้อ UV"
-                              : "บิลค่าใช้จ่าย"}
+                            {inputVatSourceLabel(row)}
                           </Badge>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 font-mono font-bold text-foreground">
@@ -2263,9 +2263,7 @@ export function AccountingVatTab({
                               </div>
                             </div>
                             <span className="shrink-0 text-[12px] font-semibold whitespace-nowrap text-muted-foreground">
-                              {row.source === "journal"
-                                ? "สมุดรายวันซื้อ UV"
-                                : "บิลค่าใช้จ่าย"}
+                              {inputVatSourceLabel(row)}
                             </span>
                           </div>
                           <div className="mt-2">
@@ -2333,9 +2331,7 @@ export function AccountingVatTab({
                               {formatThaiDate(row.entryDate)}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2">
-                              {row.source === "journal"
-                                ? "สมุดรายวันซื้อ UV"
-                                : "บิลค่าใช้จ่าย"}
+                              {inputVatSourceLabel(row)}
                             </td>
                             <td className="px-3 py-2 font-mono font-bold text-sky-700">
                               {row.documentNo}

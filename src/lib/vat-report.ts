@@ -7,7 +7,7 @@ function round2(n: number): number {
 
 export interface InputVatRow {
   id: string;
-  /** journal = มาจากสมุดรายวันซื้อ (UV), expense = บิลค่าใช้จ่ายที่ยังไม่มีใบสำคัญ UV */
+  /** journal = มาจากสมุดรายวันซื้อ (UV) หรือสมุดรายวันทั่วไป (JV) ที่มีบรรทัด 17111, expense = บิลค่าใช้จ่ายที่ยังไม่มีใบสำคัญ UV */
   source: "journal" | "expense";
   yearMonth: string;
   entryDate: string;
@@ -22,9 +22,20 @@ export interface InputVatRow {
   record?: ExpenseRecord;
 }
 
+/** ป้าย "ที่มา" ของรายการภาษีซื้อ — long = ข้อความเต็มสำหรับ CSV */
+export function inputVatSourceLabel(
+  row: Pick<InputVatRow, "source" | "voucher">,
+  long = false,
+): string {
+  if (row.source !== "journal") return "บิลค่าใช้จ่าย";
+  const isJv = row.voucher?.journalType === "JV";
+  if (long) return isJv ? "สมุดรายวันทั่วไป (JV)" : "สมุดรายวันซื้อ (UV)";
+  return isJv ? "สมุดรายวันทั่วไป JV" : "สมุดรายวันซื้อ UV";
+}
+
 /**
  * รายการภาษีซื้อ 7% (บัญชี 17111) สำหรับรายงานภาษีซื้อ ภ.พ.30
- * ใช้สมุดรายวันซื้อ (UV) เป็นแหล่งหลัก — บิลค่าใช้จ่ายที่ไม่มีใบสำคัญ UV (เช่น ปิดสมุดรายวันอัตโนมัติ)
+ * ใช้สมุดรายวันซื้อ (UV) และสมุดรายวันทั่วไป (JV) ที่มีบรรทัด 17111 เป็นแหล่งหลัก — บิลค่าใช้จ่ายที่ไม่มีใบสำคัญ UV (เช่น ปิดสมุดรายวันอัตโนมัติ)
  * ยังแสดงเป็นรายการจากบิลเพื่อไม่ให้ภาษีซื้อหาย
  */
 export function buildInputVatRows(
@@ -47,7 +58,12 @@ export function buildInputVatRows(
   }
 
   for (const voucher of journals) {
-    if (voucher.journalType !== "UV" || voucher.status === "void") continue;
+    if (
+      (voucher.journalType !== "UV" && voucher.journalType !== "JV") ||
+      voucher.status === "void"
+    ) {
+      continue;
+    }
     const vat = round2(
       voucher.lines
         .filter((l) => l.accountCode.trim() === "17111")
@@ -73,7 +89,7 @@ export function buildInputVatRows(
         (vat > 0 ? (Number(l.debit) || 0) > 0 : (Number(l.credit) || 0) > 0),
     );
     rows.push({
-      id: `uv-${voucher.id}`,
+      id: `${voucher.journalType === "JV" ? "jv" : "uv"}-${voucher.id}`,
       source: "journal",
       yearMonth: voucher.yearMonth || voucher.entryDate.slice(0, 7),
       entryDate: voucher.entryDate,

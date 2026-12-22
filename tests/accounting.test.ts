@@ -21,7 +21,7 @@ import {
   deleteExpenseCategory,
   deleteExpenseRecord,
 } from "../src/lib/expenses";
-import { buildInputVatRows } from "../src/lib/vat-report";
+import { buildInputVatRows, inputVatSourceLabel } from "../src/lib/vat-report";
 import type { JournalVoucher } from "../src/lib/accounting-types";
 
 test("accounting: buildInputVatRows pulls 17111 from UV journals and falls back to expense bills without UV", () => {
@@ -87,6 +87,38 @@ test("accounting: buildInputVatRows pulls 17111 from UV journals and falls back 
   assert.equal(fromExpense?.yearMonth, "2026-09");
   assert.equal(fromExpense?.baseAmount, 233.64);
   assert.equal(fromExpense?.vatAmount, 16.36);
+});
+
+test("accounting: buildInputVatRows includes JV vouchers with 17111 and labels them as JV", () => {
+  const jv = {
+    id: "manual-376",
+    documentNo: "JV202607210001",
+    journalType: "JV",
+    entryDate: "2026-07-21",
+    yearMonth: "2026-08",
+    contactName: "ธนาคารทิสโก้ บมจ.",
+    referenceNo: "7198434",
+    description: "เครื่องพิมพ์ INKJET (SL DTG-X2S)",
+    remarks: "",
+    totalDebit: 798650.68,
+    totalCredit: 798650.68,
+    status: "approved",
+    lines: [
+      { accountCode: "12613", accountName: "เครื่องพิมพ์ SL DTG-X2S", debit: 731775.7, credit: 0, memo: "" },
+      { accountCode: "17113", accountName: "ดอกเบี้ยเช่าซื้อรอตัดบัญชี", debit: 52150.58, credit: 0, memo: "" },
+      { accountCode: "17111", accountName: "ภาษีซื้อ 7%", debit: 14724.4, credit: 0, memo: "" },
+      { accountCode: "21210.01", accountName: "เจ้าหนี้-ธนาคารทิสโก้", debit: 0, credit: 573577.68, memo: "" },
+      { accountCode: "11111", accountName: "เงินสดในมือ", debit: 0, credit: 225073, memo: "" },
+    ],
+  } as JournalVoucher;
+  const rows = buildInputVatRows([jv], []);
+  assert.equal(rows.length, 1);
+  assert.equal(Number(rows[0].vatAmount.toFixed(2)), 14724.4);
+  assert.equal(Number(rows[0].baseAmount.toFixed(2)), 783926.28);
+  assert.equal(inputVatSourceLabel(rows[0]), "สมุดรายวันทั่วไป JV");
+  assert.equal(inputVatSourceLabel(rows[0], true), "สมุดรายวันทั่วไป (JV)");
+  const voidRows = buildInputVatRows([{ ...jv, status: "void" } as JournalVoucher], []);
+  assert.equal(voidRows.length, 0);
 });
 
 test("accounting: pure helpers validate double-entry journal lines and ending balances accurately", () => {
