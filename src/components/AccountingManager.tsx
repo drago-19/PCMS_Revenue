@@ -594,6 +594,35 @@ export function AccountingManager({
     }
     return list;
   }, [initialData.journals]);
+  // คำอธิบายรายการที่เคยบันทึกในใบสำคัญมือ ไว้เติมเป็นตัวเลือกในช่องพิมพ์
+  const journalDescriptionSuggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const voucher of initialData.journals) {
+      if (voucher.sourceType !== "manual") continue;
+      const text = voucher.description.trim();
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      list.push(text);
+      if (list.length >= 100) break;
+    }
+    return list;
+  }, [initialData.journals]);
+  // เลขอ้างอิงที่เคยกรอกในใบสำคัญมือ — ใช้เตือนเมื่อพิมพ์เลขซ้ำ
+  const journalReferenceHistory = useMemo(() => {
+    const list: Array<{ referenceNo: string; documentNo: string; voucherId: string }> = [];
+    for (const voucher of initialData.journals) {
+      if (voucher.sourceType !== "manual") continue;
+      const ref = voucher.referenceNo.trim();
+      if (!ref) continue;
+      list.push({
+        referenceNo: ref,
+        documentNo: voucher.documentNo,
+        voucherId: voucher.id,
+      });
+    }
+    return list;
+  }, [initialData.journals]);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -2739,6 +2768,8 @@ export function AccountingManager({
           onCreated={refreshData}
           initialDraft={initialJvDraft}
           contactSuggestions={journalContactSuggestions}
+          descriptionSuggestions={journalDescriptionSuggestions}
+          existingReferenceHistory={journalReferenceHistory}
         />
       )}
 

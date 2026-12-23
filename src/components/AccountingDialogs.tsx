@@ -20,6 +20,7 @@ import {
   PrinterIcon,
   SearchIcon,
   SparklesIcon,
+  AlertTriangleIcon,
   Trash2Icon,
   WalletIcon,
   XIcon,
@@ -256,6 +257,7 @@ function FieldSuggestionInput({
   placeholder,
   ariaLabel,
   className,
+  required,
 }: {
   value: string;
   onValueChange: (next: string) => void;
@@ -263,6 +265,7 @@ function FieldSuggestionInput({
   placeholder?: string;
   ariaLabel: string;
   className?: string;
+  required?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
@@ -336,6 +339,7 @@ function FieldSuggestionInput({
           aria-haspopup="listbox"
           aria-expanded={showList}
           aria-controls={showList ? listboxId : undefined}
+          required={required}
           value={value}
           onChange={(e) => {
             onValueChange(e.target.value);
@@ -1233,6 +1237,7 @@ export function JournalVoucherDetailDialog({
 export type JournalDocPrefix = "JV" | "OP" | "UV" | "SV" | "PV" | "RV";
 
 const CONTACT_HISTORY_KEY = "accounting-journal-contact";
+const DESCRIPTION_HISTORY_KEY = "accounting-journal-description";
 
 export interface InitialJournalDraft {
   editId?: number;
@@ -1258,6 +1263,8 @@ export function CreateManualJournalDialog({
   onCreated,
   initialDraft,
   contactSuggestions,
+  descriptionSuggestions,
+  existingReferenceHistory,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1265,6 +1272,13 @@ export function CreateManualJournalDialog({
   onCreated: () => void;
   initialDraft?: InitialJournalDraft | null;
   contactSuggestions?: string[];
+  descriptionSuggestions?: string[];
+  /** เลขอ้างอิงที่เคยบันทึกไว้ในใบสำคัญมือ (ใช้เตือนเมื่อกรอกเลขซ้ำกับใบอื่น) */
+  existingReferenceHistory?: Array<{
+    referenceNo: string;
+    documentNo: string;
+    voucherId: string;
+  }>;
 }) {
   const [entryDate, setEntryDate] = useState(
     () => initialDraft?.entryDate || todayIso(),
@@ -1328,10 +1342,12 @@ export function CreateManualJournalDialog({
   );
   const [saving, setSaving] = useState(false);
   const [recentContacts, setRecentContacts] = useState<string[]>([]);
+  const [recentDescriptions, setRecentDescriptions] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
       setRecentContacts(readRecentValues(CONTACT_HISTORY_KEY));
+      setRecentDescriptions(readRecentValues(DESCRIPTION_HISTORY_KEY));
     }
   }, [open]);
 
@@ -1346,6 +1362,33 @@ export function CreateManualJournalDialog({
     }
     return list;
   }, [recentContacts, contactSuggestions]);
+
+  const descriptionOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const raw of [...recentDescriptions, ...(descriptionSuggestions || [])]) {
+      const value = raw.trim().replace(/\s+/g, " ");
+      if (!value || seen.has(value)) continue;
+      seen.add(value);
+      list.push(value);
+    }
+    return list;
+  }, [recentDescriptions, descriptionSuggestions]);
+
+  const duplicateReference = useMemo(() => {
+    const needle = referenceNo.trim().toLowerCase();
+    if (!needle) return null;
+    const excluded = new Set<string>();
+    if (initialDraft?.editId) excluded.add(`manual-${initialDraft.editId}`);
+    if (initialDraft?.overrideVoucherId) excluded.add(initialDraft.overrideVoucherId);
+    return (
+      (existingReferenceHistory || []).find(
+        (item) =>
+          item.referenceNo.trim().toLowerCase() === needle &&
+          !excluded.has(item.voucherId),
+      ) ?? null
+    );
+  }, [referenceNo, existingReferenceHistory, initialDraft]);
 
   useEffect(() => {
     if (open && initialDraft) {
@@ -1622,6 +1665,7 @@ export function CreateManualJournalDialog({
           : `บันทึกสมุดรายวัน ${data.voucher?.documentNo || ""} สำเร็จ`,
       );
       rememberRecentValue(CONTACT_HISTORY_KEY, contactName);
+      rememberRecentValue(DESCRIPTION_HISTORY_KEY, description);
       onOpenChange(false);
       onCreated();
     } catch (err) {
@@ -1800,8 +1844,26 @@ export function CreateManualJournalDialog({
                 placeholder="เช่น เลขสเตทเมนต์ / เลขใบแจ้งหนี้"
                 value={referenceNo}
                 onChange={(e) => setReferenceNo(e.target.value)}
-                className="h-10"
+                className={cn(
+                  "h-10",
+                  duplicateReference &&
+                    "border-rose-500 ring-2 ring-rose-200 focus-visible:ring-rose-300",
+                )}
+                aria-invalid={duplicateReference ? true : undefined}
+                aria-describedby={
+                  duplicateReference ? "journal-reference-duplicate" : undefined
+                }
               />
+              {duplicateReference ? (
+                <p
+                  id="journal-reference-duplicate"
+                  role="alert"
+                  className="mt-1.5 flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11.5px] font-semibold text-rose-700"
+                >
+                  <AlertTriangleIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                  เลขที่เอกสารอ้างอิงนี้เคยกรอกแล้ว (ใบสำคัญ {duplicateReference.documentNo})
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -1809,10 +1871,12 @@ export function CreateManualJournalDialog({
             <label className="mb-1.5 block text-[12px] font-semibold text-foreground">
               คำอธิบายรายการหลัก *
             </label>
-            <Input
+            <FieldSuggestionInput
+              ariaLabel="คำอธิบายรายการหลัก"
               placeholder="เช่น บันทึกยอดยกมาต้นปี 2026 หรือ ปรับปรุงรายการบัญชีประจำเดือน"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onValueChange={setDescription}
+              suggestions={descriptionOptions}
               className="h-10"
               required
             />
