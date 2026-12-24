@@ -64,5 +64,10 @@ test("recent-values: journal contact input is wired to persisted suggestions", (
   );
   assert.match(dialog, /rememberRecentValue\(CONTACT_HISTORY_KEY, contactName\)/);
   assert.match(manager, /contactSuggestions=\{journalContactSuggestions\}/);
-  assert.match(manager, /voucher\.sourceType !== "manual"/);
+  // ตัวเลือกผู้ติดต่อย้ายไปคำนวณฝั่งเซิร์ฟเวอร์ที่ accounting-payload (ไม่ต้องส่ง journals ทั้งชุด)
+  const payload = fs.readFileSync(
+    path.resolve(process.cwd(), "src/lib/accounting-payload.ts"),
+    "utf8",
+  );
+  assert.match(payload, /voucher\.sourceType !== "manual"/);
 });

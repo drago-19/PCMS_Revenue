@@ -402,6 +402,7 @@ export function AccountLedgerDetailDialog({
   onSelectVoucher,
   onEditAccount,
   onRecordEntryForAccount,
+  movementsLoading,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -409,6 +410,8 @@ export function AccountLedgerDetailDialog({
   onSelectVoucher?: (voucherId: string) => void;
   onEditAccount?: (account: GeneralLedgerAccountRow) => void;
   onRecordEntryForAccount?: (account: GeneralLedgerAccountRow) => void;
+  /** true ระหว่างดึงรายการเดินบัญชีจาก API เมื่อเปิดดูรายละเอียดบัญชี */
+  movementsLoading?: boolean;
 }) {
   if (!account) return null;
 
@@ -507,7 +510,12 @@ export function AccountLedgerDetailDialog({
 
         {/* Movements Table */}
         <div className="mt-2 overflow-hidden rounded-xl border border-border">
-          {account.movements.length === 0 ? (
+          {movementsLoading ? (
+            <div className="flex items-center justify-center gap-2 px-4 py-10 text-[12.5px] text-muted-foreground">
+              <Loader2Icon className="size-4 animate-spin text-sky-600" />
+              กำลังโหลดรายการเดินบัญชี...
+            </div>
+          ) : account.movements.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-10 text-center">
               <div className="text-[13.5px] font-semibold text-foreground">
                 ยังไม่มีรายการเคลื่อนไหวในบัญชีนี้สำหรับงวดที่เลือก
@@ -696,7 +704,7 @@ export function AccountLedgerDetailDialog({
 
         <DialogFooter className="no-print flex-wrap justify-between gap-2 sm:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            {account.movements.length > 0 && (
+            {!movementsLoading && account.movements.length > 0 && (
               <Button
                 type="button"
                 variant="outline"

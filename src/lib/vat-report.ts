@@ -5,6 +5,21 @@ function round2(n: number): number {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+export interface InputVatVoucher {
+  id: string;
+  dbId?: number;
+  journalType: string;
+  documentNo: string;
+  status: JournalVoucher["status"];
+  entryDate: string;
+  yearMonth: string;
+  contactName: string;
+  description: string;
+  referenceNo: string;
+  totalDebit: number;
+  totalCredit: number;
+}
+
 export interface InputVatRow {
   id: string;
   /** journal = มาจากสมุดรายวันซื้อ (UV) หรือสมุดรายวันทั่วไป (JV) ที่มีบรรทัด 17111, expense = บิลค่าใช้จ่ายที่ยังไม่มีใบสำคัญ UV */
@@ -18,11 +33,48 @@ export interface InputVatRow {
   categoryLabel: string;
   baseAmount: number;
   vatAmount: number;
-  voucher?: JournalVoucher;
+  voucher?: InputVatVoucher;
   record?: ExpenseRecord;
 }
 
 /** ป้าย "ที่มา" ของรายการภาษีซื้อ — long = ข้อความเต็มสำหรับ CSV */
+/** ข้อมูลที่ส่งให้แท็บภาษี — ไม่แนบใบสำคัญเต็มทุกใบ (ลด payload จาก 574 KB เหลือ ~252 KB) */
+export interface VatTabPayload {
+  svVouchers: JournalVoucher[];
+  inputVatRows: InputVatRow[];
+}
+
+/** คัดเฉพาะฟิลด์อ้างอิงของใบสำคัญสำหรับรายการภาษีซื้อ — เปิดใบสำคัญเต็มเมื่อคลิกผ่าน API รายใบ */
+function toInputVatVoucher(v: InputVatVoucher): InputVatVoucher {
+  return {
+    id: v.id,
+    dbId: v.dbId,
+    journalType: v.journalType,
+    documentNo: v.documentNo,
+    status: v.status,
+    entryDate: v.entryDate,
+    yearMonth: v.yearMonth,
+    contactName: v.contactName,
+    description: v.description,
+    referenceNo: v.referenceNo,
+    totalDebit: v.totalDebit,
+    totalCredit: v.totalCredit,
+  };
+}
+
+export function buildVatTabPayload(
+  journals: JournalVoucher[],
+  expenseRecords: ExpenseRecord[],
+): VatTabPayload {
+  const svVouchers = journals.filter(
+    (j) => j.journalType === "SV" && j.status !== "void",
+  );
+  const inputVatRows = buildInputVatRows(journals, expenseRecords).map((row) =>
+    row.voucher ? { ...row, voucher: toInputVatVoucher(row.voucher) } : row,
+  );
+  return { svVouchers, inputVatRows };
+}
+
 export function inputVatSourceLabel(
   row: Pick<InputVatRow, "source" | "voucher">,
   long = false,

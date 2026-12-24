@@ -5,7 +5,17 @@ import {
 import type { ReportSubTab } from "@/components/AccountingReportsTab";
 import type { VatReportSubView } from "@/components/AccountingVatTab";
 import type { JournalBookType } from "@/lib/accounting-types";
-import { getAccountingOverview } from "@/lib/accounting";
+import {
+  getAccountingOverview,
+  type JournalVouchersPage,
+} from "@/lib/accounting";
+import { buildVatTabPayload } from "@/lib/vat-report";
+import {
+  buildJournalFormOptions,
+  filterJournalVouchers,
+  sumJournalDebit,
+  toLightOverview,
+} from "@/lib/accounting-payload";
 import { getExpensesOverview } from "@/lib/expenses";
 import { getDocumentSettings } from "@/lib/settings";
 
@@ -99,10 +109,46 @@ export default async function AccountingPage({
     getDocumentSettings(),
   ]);
 
+  // ส่งเฉพาะข้อมูลแท็บที่เปิด: ตัด movements ของผังบัญชีทุกแท็บ
+  // แท็บรายงานส่ง journals เฉพาะเมื่อเปิดแท็บย่อยที่ต้องใช้; แท็บภาษีส่งข้อมูลที่คำนวณแล้วแบบไม่แนบใบสำคัญเต็ม
+  const initialJournalsIncluded =
+    initialTab === "reports" &&
+    (initialReport === "movements" || initialReport === "closing");
+  const initialVatData =
+    initialTab === "vat"
+      ? buildVatTabPayload(data.journals, [
+          ...(expensesData.records ?? []),
+          ...(creditNotesData.records ?? []),
+        ])
+      : null;
+  const clientData = toLightOverview(data, {
+    includeJournals: initialJournalsIncluded,
+  });
+  const journalOptions = buildJournalFormOptions(data.journals);
+  let initialJournalPage: JournalVouchersPage | null = null;
+  if (initialTab === "journals") {
+    const filtered = filterJournalVouchers(data.journals, {
+      book: initialBook,
+      status: "all",
+      search: "",
+      sortField: "date",
+      sortDir: "desc",
+    });
+    const pageSize = 20;
+    initialJournalPage = {
+      rows: filtered.slice(0, pageSize),
+      total: filtered.length,
+      totalDebitSum: sumJournalDebit(filtered),
+      page: 1,
+      pageSize,
+      journalCounts: data.journalCounts,
+    };
+  }
+
   return (
     <div className="flex flex-col gap-[14px]">
       <AccountingManager
-        initialData={data}
+        initialData={clientData}
         expensesData={expensesData}
         creditNotesData={creditNotesData}
         initialPeriod={selectedPeriod}
@@ -112,6 +158,10 @@ export default async function AccountingPage({
         initialVat={initialVat}
         initialExp={initialExp}
         seller={settings}
+        initialJournalsIncluded={initialJournalsIncluded}
+        initialJournalPage={initialJournalPage}
+        initialVatData={initialVatData}
+        journalOptions={journalOptions}
       />
     </div>
   );

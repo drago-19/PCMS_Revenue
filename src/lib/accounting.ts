@@ -26,6 +26,11 @@ import {
   type NormalBalance,
 } from "./accounting-types";
 import { listExpenseCategories, listExpenseRecords } from "./expenses";
+import {
+  filterJournalVouchers,
+  sumJournalDebit,
+  type JournalListFilters,
+} from "./accounting-payload";
 import { BILLABLE_ORDER_OR_COMPENSATION_SQL } from "./invoice-eligibility";
 
 export {
@@ -1630,4 +1635,70 @@ export async function getAccountingOverview(
       totalJournalCredit,
     },
   };
+}
+
+export interface JournalVouchersPageInput extends JournalListFilters {
+  period?: string;
+  page?: number;
+  /** 0 = ทั้งหมดที่กรองได้ (ใช้ตอนส่งออก CSV) */
+  pageSize?: number;
+}
+
+export interface JournalVouchersPage {
+  rows: JournalVoucher[];
+  total: number;
+  totalDebitSum: number;
+  page: number;
+  pageSize: number;
+  journalCounts: JournalBookCounts;
+}
+
+/** รายการสมุดรายวันแบบแบ่งหน้าฝั่งเซิร์ฟเวอร์ — ส่งกลับเฉพาะแถวของหน้าปัจจุบัน ไม่ส่งทั้ง 579 ใบ */
+export async function getJournalVouchersPage(
+  input: JournalVouchersPageInput = {},
+  db?: Queryable,
+): Promise<JournalVouchersPage> {
+  const overview = await getAccountingOverview(input.period || "all", db);
+  const filtered = filterJournalVouchers(overview.journals, input);
+  const total = filtered.length;
+  const rawPageSize = Number(input.pageSize);
+  const pageSize = Number.isFinite(rawPageSize)
+    ? Math.max(0, Math.min(1000, Math.floor(rawPageSize)))
+    : 20;
+  const page = Math.max(1, Math.floor(Number(input.page || 1)) || 1);
+  const rows =
+    pageSize === 0
+      ? filtered
+      : filtered.slice((page - 1) * pageSize, page * pageSize);
+  return {
+    rows,
+    total,
+    totalDebitSum: sumJournalDebit(filtered),
+    page,
+    pageSize,
+    journalCounts: overview.journalCounts,
+  };
+}
+
+/** รายการเดินบัญชีของบัญชีเดียว — หน้าเว็บดึงต่อเมื่อเปิดดูรายละเอียดบัญชี */
+export async function getAccountLedgerMovements(
+  period: string,
+  accountCode: string,
+  db?: Queryable,
+): Promise<LedgerMovementItem[]> {
+  const overview = await getAccountingOverview(period || "all", db);
+  const account = overview.accounts.find(
+    (item) => item.accountCode === accountCode,
+  );
+  return account?.movements ?? [];
+}
+
+/** ใบสำคัญรายใบ — ใช้เปิดรายละเอียดจากแท็บภาษีที่ دریافتเฉพาะข้อมูลสรุป */
+export async function getJournalVoucherById(
+  id: string,
+  period = "all",
+  db?: Queryable,
+): Promise<JournalVoucher | null> {
+  const overview = await getAccountingOverview(period || "all", db);
+  return overview.journals.find((voucher) => voucher.id === id) ?? null;
 }

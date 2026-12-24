@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownRightIcon,
   ArrowUpRightIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   DownloadIcon,
   EyeIcon,
   FileSpreadsheetIcon,
@@ -42,6 +44,8 @@ import {
   buildInputVatRows,
   inputVatSourceLabel,
   type InputVatRow,
+  type InputVatVoucher,
+  type VatTabPayload,
 } from "@/lib/vat-report";
 import {
   formatBaht,
@@ -120,6 +124,8 @@ function escapeCsvCell(val: string | number): string {
 
 /** ค่าในตัวกรองเดือนภาษีสำหรับรายการที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" */
 const UNSET_MONTH_FILTER = "__unset__";
+/** จำนวนรายการภาษีซื้อต่อหน้า (รายการมีได้ถึงหลักร้อย จึงตัดแสดงทีละหน้า) */
+const INPUT_VAT_PAGE_SIZE = 20;
 
 /** ป้ายงวดเดือนภาษี — yearMonth ว่างคือใบสำคัญที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" */
 function vatYearMonthLabel(yearMonth: string): string {
@@ -135,6 +141,7 @@ export function AccountingVatTab({
   accountingData,
   expensesData,
   creditNotesData,
+  vatData,
   periodLabel,
   periodControl,
   subView: controlledSubView,
@@ -148,6 +155,8 @@ export function AccountingVatTab({
   accountingData: AccountingOverviewData;
   expensesData: ExpensesOverviewData;
   creditNotesData?: ExpensesOverviewData;
+  /** รายการภาษีซื้อ/ขายที่คำนวณจากเซิร์ฟเวอร์ (ไม่แนบใบสำคัญเต็ม) — ถ้าไม่ส่งมาจะคำนวณจาก accountingData.journals */
+  vatData?: VatTabPayload | null;
   periodLabel: string;
   periodControl?: ReactNode;
   subView?: VatReportSubView;
@@ -159,7 +168,7 @@ export function AccountingVatTab({
   }) => void;
   onGoToCreateExpense?: () => void;
   onViewRecord?: (rec: ExpenseRecord) => void;
-  onViewJournal?: (voucher: JournalVoucher) => void;
+  onViewJournal?: (voucher: InputVatVoucher) => void;
   seller?: SellerInfo;
 }) {
   const [internalSubView, setInternalSubView] = useState<VatReportSubView>(
@@ -176,6 +185,7 @@ export function AccountingVatTab({
     }
   }, [controlledSubView]);
   const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>("all");
+  const [inputVatPage, setInputVatPage] = useState(1);
   const [inputDocStatusFilter, setInputDocStatusFilter] = useState<
     "all" | "ready" | "missing_tax_info" | "no_vat"
   >("all");
@@ -226,9 +236,11 @@ export function AccountingVatTab({
 
   // 1. รายการภาษีขาย (Output VAT 7%) แยกตามสมุดรายวันขาย (SV) แต่ละแพลตฟอร์ม/เดือน
   const outputVatRows = useMemo<OutputVatChannelRow[]>(() => {
-    const svVouchers = accountingData.journals.filter(
-      (j) => j.journalType === "SV" && j.status !== "void",
-    );
+    const svVouchers = vatData
+      ? vatData.svVouchers
+      : accountingData.journals.filter(
+          (j) => j.journalType === "SV" && j.status !== "void",
+        );
     return svVouchers.map((v) => {
       const gross = round2(v.totalDebit);
       const vat = round2((gross * 7) / 107);
@@ -245,16 +257,22 @@ export function AccountingVatTab({
         vatAmount: vat,
       };
     });
-  }, [accountingData.journals]);
+  }, [vatData, accountingData.journals]);
 
   // 2. รายการภาษีซื้อ (Input VAT 7%) — สมุดรายวันซื้อ (UV)/สมุดรายวันทั่วไป (JV) บัญชี 17111 + บิลค่าใช้จ่ายที่มี VAT
   // ต้องรวมใบลดหนี้ด้วย ไม่งั้นใบสำคัญ UVCN จับคู่กับบิลไม่ได้และช่องเลขผู้เสียภาษีจะว่าง
   const inputVatRows = useMemo<InputVatRow[]>(() => {
+    if (vatData) return vatData.inputVatRows;
     return buildInputVatRows(accountingData.journals, [
       ...expensesData.records,
       ...(creditNotesData?.records ?? []),
     ]);
-  }, [accountingData.journals, expensesData.records, creditNotesData?.records]);
+  }, [
+    vatData,
+    accountingData.journals,
+    expensesData.records,
+    creditNotesData?.records,
+  ]);
 
   // 3. ตารางสรุปภาษีมูลค่าเพิ่ม ภ.พ.30 รายเดือน
   const monthlyVatRows = useMemo<MonthlyVatRow[]>(() => {
@@ -340,6 +358,24 @@ export function AccountingVatTab({
     return inputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [inputVatRows, selectedMonthFilter]);
 
+  const totalInputVatPages = Math.max(
+    1,
+    Math.ceil(filteredInputVatRows.length / INPUT_VAT_PAGE_SIZE),
+  );
+  const safeInputVatPage = Math.min(inputVatPage, totalInputVatPages);
+  const pagedInputVatRows = useMemo(
+    () =>
+      filteredInputVatRows.slice(
+        (safeInputVatPage - 1) * INPUT_VAT_PAGE_SIZE,
+        safeInputVatPage * INPUT_VAT_PAGE_SIZE,
+      ),
+    [filteredInputVatRows, safeInputVatPage],
+  );
+
+  useEffect(() => {
+    setInputVatPage(1);
+  }, [selectedMonthFilter, subView]);
+
   // ฟอร์มพิมพ์รายงานภาษีซื้อเรียงจากวันที่เก่าไปใหม่ตามแบบฟอร์มยื่นสรรพากร
   const printInputVatRows = useMemo(() => {
     return [...filteredInputVatRows].sort((a, b) => {
@@ -370,10 +406,9 @@ export function AccountingVatTab({
 
   const outputDetailVoucher = useMemo<JournalVoucher | null>(() => {
     if (!outputDetail) return null;
-    return (
-      accountingData.journals.find((j) => j.id === outputDetail.id) ?? null
-    );
-  }, [outputDetail, accountingData.journals]);
+    const source = vatData ? vatData.svVouchers : accountingData.journals;
+    return source.find((j) => j.id === outputDetail.id) ?? null;
+  }, [outputDetail, vatData, accountingData.journals]);
 
   const monthDetailOutputRows = useMemo(() => {
     if (!monthDetail) return [];
@@ -1268,7 +1303,7 @@ export function AccountingVatTab({
           ) : (
             <>
             <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
-              {filteredInputVatRows.map((row) => {
+              {pagedInputVatRows.map((row) => {
                 const base = round2(row.baseAmount);
                 const vat = round2(row.vatAmount);
                 const openJournal =
@@ -1382,7 +1417,7 @@ export function AccountingVatTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-card">
-                  {filteredInputVatRows.map((row) => {
+                  {pagedInputVatRows.map((row) => {
                     const base = round2(row.baseAmount);
                     const vat = round2(row.vatAmount);
                     const openJournal =
@@ -1458,6 +1493,40 @@ export function AccountingVatTab({
             </div>
             </div>
             </>
+          )}
+          {filteredInputVatRows.length > INPUT_VAT_PAGE_SIZE && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/15 px-4 py-2.5 text-[12px] print:hidden">
+              <span className="font-mono text-muted-foreground">
+                หน้า {safeInputVatPage} / {totalInputVatPages} (รวม{" "}
+                {filteredInputVatRows.length} รายการ)
+              </span>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label="หน้าก่อนหน้ารายการภาษีซื้อ"
+                  disabled={safeInputVatPage <= 1}
+                  onClick={() => setInputVatPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeftIcon className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label="หน้าถัดไปรายการภาษีซื้อ"
+                  disabled={safeInputVatPage >= totalInputVatPages}
+                  onClick={() =>
+                    setInputVatPage((p) =>
+                      Math.min(totalInputVatPages, p + 1),
+                    )
+                  }
+                >
+                  <ChevronRightIcon className="size-4" />
+                </Button>
+              </div>
+            </div>
           )}
         </Card>
       ) : subView === "input_docs" ? (

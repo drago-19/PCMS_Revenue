@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/auth";
 import {
   createManualJournalEntry,
   deleteManualJournalEntry,
+  getJournalVouchersPage,
   saveExpenseVoucherOverride,
   updateManualJournalEntry,
   updateManualJournalStatus,
@@ -19,6 +20,51 @@ function parseTaxMonth(raw: unknown): string | undefined {
   if (raw === undefined) return undefined;
   if (raw === null) return "";
   return String(raw);
+}
+
+export async function GET(request: Request) {
+  const auth = requireApiAuth(request);
+  if (!auth.ok) return auth.response;
+
+  const url = new URL(request.url);
+  const period = url.searchParams.get("period") || "all";
+  const book = url.searchParams.get("book") || "all";
+  const status = url.searchParams.get("status") || "all";
+  const search = url.searchParams.get("search") || "";
+  const sortField = url.searchParams.get("sortField") === "amount" ? "amount" : "date";
+  const sortDir = url.searchParams.get("sortDir") === "asc" ? "asc" : "desc";
+  const page = Number(url.searchParams.get("page") || "1");
+  const pageSizeParam = url.searchParams.get("pageSize");
+  const pageSize = pageSizeParam === null ? 20 : Number(pageSizeParam);
+
+  try {
+    const data = await getJournalVouchersPage({
+      period,
+      book,
+      status,
+      search,
+      sortField,
+      sortDir,
+      page,
+      pageSize,
+    });
+    return Response.json(
+      { ok: true, data, requestId: auth.requestId },
+      { status: 200, headers: { "x-request-id": auth.requestId } },
+    );
+  } catch (err) {
+    console.error("[GET /api/accounting/journals] failed", {
+      requestId: auth.requestId,
+      message: err instanceof Error ? err.message : "unknown_error",
+    });
+    return Response.json(
+      {
+        error: "ไม่สามารถดึงรายการสมุดรายวันได้",
+        requestId: auth.requestId,
+      },
+      { status: 500, headers: { "x-request-id": auth.requestId } },
+    );
+  }
 }
 
 export async function POST(request: Request) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownIcon,
@@ -60,6 +60,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { JournalVouchersPage } from "@/lib/accounting";
+import type { JournalFormOptions } from "@/lib/accounting-payload";
+import type {
+  InputVatVoucher,
+  VatTabPayload,
+} from "@/lib/vat-report";
 import {
   ACCOUNT_TYPE_META,
   JOURNAL_BOOK_META,
@@ -113,6 +119,99 @@ function escapeCsvCell(val: string | number): string {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
+}
+
+/** อัปเดต URL ให้ตรงแท็บปัจจุบัน โดยไม่ให้ Next วิ่งไปเรนเดอร์หน้าใหม่ */
+function syncAccountingTabUrl(tab: MainAccountingTab) {
+  if (typeof window === "undefined") return;
+  const sp = new URLSearchParams(window.location.search);
+  if (tab === "ledger") sp.delete("tab");
+  else sp.set("tab", tab);
+  const qs = sp.toString();
+  window.history.replaceState(null, "", qs ? `/accounting?${qs}` : "/accounting");
+}
+
+/** ปุ่มสถานะใบสำคัญในตารางสมุดรายวัน — แสดงป้ายเบา ๆ ก่อน ค่อยสร้าง Select เฉพาะแถวที่คลิก (ลดการ mount Select ครบ 20 แถวพร้อมกัน) */
+function JournalStatusControl({
+  voucher,
+  editingId,
+  onEditingIdChange,
+  onUpdateStatus,
+}: {
+  voucher: JournalVoucher;
+  editingId: string | null;
+  onEditingIdChange: (id: string | null) => void;
+  onUpdateStatus: (
+    dbId: number,
+    status: "approved" | "pending" | "void",
+  ) => void;
+}) {
+  const statusLabel =
+    voucher.status === "approved"
+      ? "อนุมัติแล้ว"
+      : voucher.status === "pending"
+        ? "รอดำเนินการ"
+        : "ยกเลิก";
+  const pillTone =
+    voucher.status === "approved"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : voucher.status === "pending"
+        ? "border-amber-200 bg-amber-50 text-amber-800"
+        : "border-slate-200 bg-slate-100 text-slate-600";
+  const dotTone =
+    voucher.status === "approved"
+      ? "bg-emerald-500"
+      : voucher.status === "pending"
+        ? "bg-amber-500"
+        : "bg-slate-400";
+
+  if (editingId !== voucher.id) {
+    return (
+      <button
+        type="button"
+        aria-label={`เปลี่ยนสถานะเอกสาร ${voucher.documentNo}`}
+        onClick={() => onEditingIdChange(voucher.id)}
+        className={cn(
+          "inline-flex h-8 min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-bold",
+          pillTone,
+        )}
+      >
+        <span className={cn("size-2 rounded-full", dotTone)} />
+        {statusLabel}
+      </button>
+    );
+  }
+
+  return (
+    <Select
+      open
+      value={voucher.status}
+      onOpenChange={(open) => {
+        if (!open) onEditingIdChange(null);
+      }}
+      onValueChange={(val) => {
+        onEditingIdChange(null);
+        if (voucher.dbId) {
+          onUpdateStatus(voucher.dbId, val as "approved" | "pending" | "void");
+        }
+      }}
+    >
+      <SelectTrigger
+        aria-label={`เปลี่ยนสถานะเอกสาร ${voucher.documentNo}`}
+        className={cn(
+          "h-8 min-h-8 w-[132px] rounded-full border px-2.5 text-[11.5px] font-bold",
+          pillTone,
+        )}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="approved">อนุมัติแล้ว</SelectItem>
+        <SelectItem value="pending">รอดำเนินการ</SelectItem>
+        <SelectItem value="void">ยกเลิก</SelectItem>
+      </SelectContent>
+    </Select>
+  );
 }
 
 const THAI_SHORT_MONTHS = THAI_MONTHS_ABBR;
@@ -552,7 +651,7 @@ const EMPTY_EXPENSES_DATA: ExpensesOverviewData = {
 };
 
 export function AccountingManager({
-  initialData,
+  initialData: initialDataProp,
   expensesData = EMPTY_EXPENSES_DATA,
   creditNotesData = EMPTY_EXPENSES_DATA,
   initialPeriod,
@@ -562,6 +661,10 @@ export function AccountingManager({
   initialVat = "pp30_summary",
   initialExp = "ledger",
   seller,
+  initialJournalsIncluded = false,
+  initialJournalPage = null,
+  initialVatData = null,
+  journalOptions,
 }: {
   initialData: AccountingOverviewData;
   expensesData?: ExpensesOverviewData;
@@ -573,56 +676,42 @@ export function AccountingManager({
   initialVat?: VatReportSubView;
   initialExp?: "ledger" | "wht" | "table";
   seller?: SellerInfo;
+  /** แท็บที่เปิดตอนโหลดมี journals ทั้งชุดมาด้วยหรือไม่ (reports) */
+  initialJournalsIncluded?: boolean;
+  initialJournalPage?: JournalVouchersPage | null;
+  /** ข้อมูลภาษีที่คำนวณจากเซิร์ฟเวอร์ (แท็บ vat) — ไม่แนบใบสำคัญเต็ม */
+  initialVatData?: VatTabPayload | null;
+  journalOptions?: JournalFormOptions;
 }) {
+  const [initialData, setInitialData] = useState(initialDataProp);
+  const [journalsLoaded, setJournalsLoaded] = useState(initialJournalsIncluded);
+  useEffect(() => {
+    setInitialData(initialDataProp);
+    setJournalsLoaded(initialJournalsIncluded);
+  }, [initialDataProp, initialJournalsIncluded]);
+  const [vatData, setVatData] = useState<VatTabPayload | null>(
+    initialVatData ?? null,
+  );
+  const [vatDataError, setVatDataError] = useState<string | null>(null);
+  const [vatDataLoading, setVatDataLoading] = useState(false);
+  const vatRequestSeq = useRef(0);
+  useEffect(() => {
+    if (initialVatData) {
+      setVatData(initialVatData);
+      setVatDataError(null);
+    }
+  }, [initialVatData]);
   const safeExpensesData = expensesData ?? EMPTY_EXPENSES_DATA;
   const safeCreditNotesData = creditNotesData ?? EMPTY_EXPENSES_DATA;
   const allExpenseAndCreditRecords = [
     ...(safeExpensesData.records ?? []),
     ...(safeCreditNotesData.records ?? []),
   ];
-  // ชื่อผู้ติดต่อ/หน่วยงานที่เคยบันทึกในใบสำคัญมือ (ใหม่สุดก่อน) ไว้เติมเป็นตัวเลือกในช่องพิมพ์
-  const journalContactSuggestions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: string[] = [];
-    for (const voucher of initialData.journals) {
-      if (voucher.sourceType !== "manual") continue;
-      const name = voucher.contactName.trim();
-      if (!name || seen.has(name)) continue;
-      seen.add(name);
-      list.push(name);
-      if (list.length >= 100) break;
-    }
-    return list;
-  }, [initialData.journals]);
-  // คำอธิบายรายการที่เคยบันทึกในใบสำคัญมือ ไว้เติมเป็นตัวเลือกในช่องพิมพ์
-  const journalDescriptionSuggestions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: string[] = [];
-    for (const voucher of initialData.journals) {
-      if (voucher.sourceType !== "manual") continue;
-      const text = voucher.description.trim();
-      if (!text || seen.has(text)) continue;
-      seen.add(text);
-      list.push(text);
-      if (list.length >= 100) break;
-    }
-    return list;
-  }, [initialData.journals]);
-  // เลขอ้างอิงที่เคยกรอกในใบสำคัญมือ — ใช้เตือนเมื่อพิมพ์เลขซ้ำ
-  const journalReferenceHistory = useMemo(() => {
-    const list: Array<{ referenceNo: string; documentNo: string; voucherId: string }> = [];
-    for (const voucher of initialData.journals) {
-      if (voucher.sourceType !== "manual") continue;
-      const ref = voucher.referenceNo.trim();
-      if (!ref) continue;
-      list.push({
-        referenceNo: ref,
-        documentNo: voucher.documentNo,
-        voucherId: voucher.id,
-      });
-    }
-    return list;
-  }, [initialData.journals]);
+  // ตัวเลือกช่องพิมพ์ในกล่องใบสำคัญ — เซิร์ฟเวอร์คำนวณส่งมาเล็ก ๆ แทนการส่ง journals ทั้งชุด
+  const journalContactSuggestions = journalOptions?.contactSuggestions ?? [];
+  const journalDescriptionSuggestions =
+    journalOptions?.descriptionSuggestions ?? [];
+  const journalReferenceHistory = journalOptions?.referenceHistory ?? [];
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -662,6 +751,22 @@ export function AccountingManager({
   );
   const [journalPageSize, setJournalPageSize] = useState<number>(20);
   const [journalPage, setJournalPage] = useState<number>(1);
+  const [journalList, setJournalList] = useState<JournalVouchersPage | null>(
+    initialJournalPage,
+  );
+  const [journalListLoading, setJournalListLoading] = useState(false);
+  const [journalStatusEditingId, setJournalStatusEditingId] = useState<
+    string | null
+  >(null);
+  const journalRequestSeq = useRef(0);
+  const skipInitialJournalFetch = useRef(Boolean(initialJournalPage));
+  const [tabDataLoading, setTabDataLoading] = useState(false);
+  const [tabDataError, setTabDataError] = useState<string | null>(null);
+  const fullRequestSeq = useRef(0);
+
+  useEffect(() => {
+    setSelectedPeriod(initialPeriod);
+  }, [initialPeriod]);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -694,7 +799,10 @@ export function AccountingManager({
       }>;
       const detail = custom.detail;
       if (!detail) return;
-      if (detail.tab) setActiveTab(detail.tab);
+      if (detail.tab) {
+        setActiveTab(detail.tab);
+        syncAccountingTabUrl(detail.tab);
+      }
       if (detail.book) setJournalBookFilter(detail.book);
       if (detail.report) setReportSubTab(detail.report);
       if (detail.vat) setVatSubView(detail.vat);
@@ -711,6 +819,37 @@ export function AccountingManager({
   // Dialog states
   const [selectedAccount, setSelectedAccount] =
     useState<GeneralLedgerAccountRow | null>(null);
+  const [accountMovementsLoading, setAccountMovementsLoading] = useState(false);
+  const accountMovementsSeq = useRef(0);
+
+  // เปิดรายละเอียดบัญชี: ผังบัญชีถูกตัด movements ออกเพื่อลดข้อมูลต้นทาง จึงดึงรายการเดินบัญชีของบัญชีนั้นจาก API
+  const openAccountDetail = async (acc: GeneralLedgerAccountRow) => {
+    const seq = ++accountMovementsSeq.current;
+    setSelectedAccount({ ...acc, movements: acc.movements ?? [] });
+    setAccountMovementsLoading(true);
+    try {
+      const sp = new URLSearchParams({
+        period: selectedPeriod || "all",
+        code: acc.accountCode,
+      });
+      const res = await fetch(`/api/accounting/account-movements?${sp.toString()}`);
+      const json = (await res.json()) as {
+        movements?: GeneralLedgerAccountRow["movements"];
+      };
+      if (seq !== accountMovementsSeq.current) return;
+      if (res.ok && json.movements) {
+        setSelectedAccount((prev) =>
+          prev && prev.accountCode === acc.accountCode
+            ? { ...prev, movements: json.movements! }
+            : prev,
+        );
+      }
+    } catch {
+      // แสดงเป็นไม่มีรายการเดินบัญชีถ้าดึงไม่สำเร็จ
+    } finally {
+      if (seq === accountMovementsSeq.current) setAccountMovementsLoading(false);
+    }
+  };
   const [editingCoaAccount, setEditingCoaAccount] =
     useState<GeneralLedgerAccountRow | null>(null);
   const [selectedVoucher, setSelectedVoucher] =
@@ -724,6 +863,27 @@ export function AccountingManager({
   const [vatEditRecord, setVatEditRecord] = useState<ExpenseRecord | null>(
     null,
   );
+
+  async function openVoucherById(voucherId: string): Promise<void> {
+    let journals = initialData.journals;
+    if (!journalsLoaded) {
+      try {
+        const data = await fetchFullOverview(selectedPeriod);
+        if (data) {
+          setInitialData(data);
+          setJournalsLoaded(true);
+          journals = data.journals;
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "โหลดข้อมูลบัญชีไม่สำเร็จ",
+        );
+        return;
+      }
+    }
+    const found = journals.find((j) => j.id === voucherId);
+    if (found) setSelectedVoucher(found);
+  }
 
   const handleOpenEditAccount = (acc: GeneralLedgerAccountRow) => {
     setEditingCoaAccount(acc);
@@ -761,6 +921,10 @@ export function AccountingManager({
 
   const handlePeriodChange = (nextPeriod: string) => {
     setSelectedPeriod(nextPeriod);
+    setJournalList(null);
+    setTabDataError(null);
+    if (activeTab !== "vat") setVatData(null);
+    if (activeTab === "journals") setJournalPage(1);
     startTransition(() => {
       const sp = new URLSearchParams(
         typeof window !== "undefined" ? window.location.search : "",
@@ -770,12 +934,37 @@ export function AccountingManager({
       } else {
         sp.set("period", nextPeriod);
       }
+      if (activeTab === "ledger") sp.delete("tab");
+      else sp.set("tab", activeTab);
       const qs = sp.toString();
       router.push(qs ? `/accounting?${qs}` : "/accounting", { scroll: false });
     });
   };
 
+  const handleTabChange = (next: MainAccountingTab) => {
+    setActiveTab(next);
+    syncAccountingTabUrl(next);
+  };
+
   const refreshData = () => {
+    if (activeTab === "vat") {
+      startTransition(() => {
+        void loadVatData(selectedPeriod);
+        void loadShellOnly(selectedPeriod);
+      });
+      return;
+    }
+    if (activeTab === "reports") {
+      void loadFullOverview(selectedPeriod);
+      return;
+    }
+    if (activeTab === "journals") {
+      startTransition(() => {
+        void loadJournalList();
+        void loadShellOnly(selectedPeriod);
+      });
+      return;
+    }
     startTransition(() => {
       router.refresh();
     });
@@ -826,60 +1015,225 @@ export function AccountingManager({
     return filteredAccounts.slice(start, start + ledgerPageSize);
   }, [filteredAccounts, safeLedgerPage, ledgerPageSize]);
 
-  // Filtered Journal Vouchers
-  const filteredJournals = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = initialData.journals.filter((v) => {
-      if (journalBookFilter !== "all" && v.journalType !== journalBookFilter) {
-        return false;
+  // รายการสมุดรายวันดึงทีละหน้าจากเซิร์ฟเวอร์ (ไม่โหลดทั้ง 579 ใบมารอที่หน้าเว็บ)
+  function buildJournalQuery(page: number, pageSize: number): URLSearchParams {
+    return new URLSearchParams({
+      period: selectedPeriod || "all",
+      book: journalBookFilter,
+      status: journalStatusFilter,
+      search: searchQuery.trim(),
+      sortField: journalSortField,
+      sortDir: journalSortDir,
+      page: String(page),
+      pageSize: String(pageSize),
+    });
+  }
+
+  async function fetchJournalPage(
+    page: number,
+    pageSize: number,
+  ): Promise<JournalVouchersPage> {
+    const sp = buildJournalQuery(page, pageSize);
+    const res = await fetch(`/api/accounting/journals?${sp.toString()}`);
+    const json = (await res.json()) as {
+      data?: JournalVouchersPage;
+      error?: string;
+    };
+    if (!res.ok || !json.data) {
+      throw new Error(json.error || "โหลดรายการสมุดรายวันไม่สำเร็จ");
+    }
+    return json.data;
+  }
+
+  async function loadJournalList(): Promise<void> {
+    const seq = ++journalRequestSeq.current;
+    setJournalListLoading(true);
+    try {
+      const data = await fetchJournalPage(journalPage, journalPageSize);
+      if (seq !== journalRequestSeq.current) return;
+      setJournalList(data);
+      setInitialData((prev) => ({
+        ...prev,
+        journalCounts: data.journalCounts,
+      }));
+    } catch (err) {
+      if (seq === journalRequestSeq.current) {
+        toast.error(
+          err instanceof Error ? err.message : "โหลดรายการสมุดรายวันไม่สำเร็จ",
+        );
+        setJournalList((prev) =>
+          prev ?? {
+            rows: [],
+            total: 0,
+            totalDebitSum: 0,
+            page: 1,
+            pageSize: journalPageSize,
+            journalCounts: {
+              all: 0,
+              JV: 0,
+              UV: 0,
+              SV: 0,
+              PV: 0,
+              RV: 0,
+            },
+          },
+        );
       }
-      if (journalStatusFilter !== "all" && v.status !== journalStatusFilter) {
-        return false;
+    } finally {
+      if (seq === journalRequestSeq.current) setJournalListLoading(false);
+    }
+  }
+
+  async function fetchFullOverview(
+    period: string,
+  ): Promise<AccountingOverviewData | null> {
+    const sp = new URLSearchParams({ period: period || "all", light: "1" });
+    const res = await fetch(`/api/accounting?${sp.toString()}`);
+    const json = (await res.json()) as {
+      data?: AccountingOverviewData;
+      error?: string;
+    };
+    if (!res.ok || !json.data) {
+      throw new Error(json.error || "โหลดข้อมูลบัญชีไม่สำเร็จ");
+    }
+    return json.data;
+  }
+
+  async function loadFullOverview(period: string): Promise<void> {
+    const seq = ++fullRequestSeq.current;
+    setTabDataError(null);
+    setTabDataLoading(true);
+    try {
+      const data = await fetchFullOverview(period);
+      if (!data || seq !== fullRequestSeq.current) return;
+      setInitialData(data);
+      setJournalsLoaded(true);
+    } catch (err) {
+      if (seq === fullRequestSeq.current) {
+        const message =
+          err instanceof Error ? err.message : "โหลดข้อมูลบัญชีไม่สำเร็จ";
+        setTabDataError(message);
+        toast.error(message);
       }
-      if (!q) return true;
-      const inHeader =
-        v.documentNo.toLowerCase().includes(q) ||
-        v.description.toLowerCase().includes(q) ||
-        v.contactName.toLowerCase().includes(q) ||
-        v.referenceNo.toLowerCase().includes(q);
-      if (inHeader) return true;
-      return v.lines.some(
-        (l) =>
-          l.accountCode.toLowerCase().includes(q) ||
-          l.accountName.toLowerCase().includes(q) ||
-          l.memo.toLowerCase().includes(q),
+    } finally {
+      if (seq === fullRequestSeq.current) setTabDataLoading(false);
+    }
+  }
+
+  async function loadShellOnly(period: string): Promise<void> {
+    try {
+      const sp = new URLSearchParams({
+        period: period || "all",
+        light: "1",
+        journals: "0",
+      });
+      const res = await fetch(`/api/accounting?${sp.toString()}`);
+      const json = (await res.json()) as { data?: AccountingOverviewData };
+      if (!res.ok || !json.data) return;
+      setInitialData({ ...json.data, journals: [] });
+      setJournalsLoaded(false);
+    } catch {
+      // ใช้ข้อมูลเดิมต่อได้ถ้าดึง shell ล้มเหลว
+    }
+  }
+
+  async function loadVatData(period: string): Promise<void> {
+    const seq = ++vatRequestSeq.current;
+    setVatDataError(null);
+    setVatDataLoading(true);
+    try {
+      const sp = new URLSearchParams({ period: period || "all" });
+      const res = await fetch(`/api/accounting/vat-tab?${sp.toString()}`);
+      const json = (await res.json()) as {
+        data?: VatTabPayload;
+        error?: string;
+      };
+      if (!res.ok || !json.data) {
+        throw new Error(json.error || "โหลดข้อมูลภาษีไม่สำเร็จ");
+      }
+      if (seq !== vatRequestSeq.current) return;
+      setVatData(json.data);
+    } catch (err) {
+      if (seq === vatRequestSeq.current) {
+        const message =
+          err instanceof Error ? err.message : "โหลดข้อมูลภาษีไม่สำเร็จ";
+        setVatDataError(message);
+        toast.error(message);
+      }
+    } finally {
+      if (seq === vatRequestSeq.current) setVatDataLoading(false);
+    }
+  }
+
+  // แท็บภาษีส่งมาเฉพาะข้อมูลอ้างอิงของใบสำคัญ — คลิกดูรายการจึงดึงใบเต็มรายใบ
+  const handleVatViewJournal = async (v: InputVatVoucher) => {
+    const maybeFull = v as Partial<JournalVoucher>;
+    if (Array.isArray(maybeFull.lines) && maybeFull.lines.length > 0) {
+      setSelectedVoucher(v as JournalVoucher);
+      return;
+    }
+    try {
+      const sp = new URLSearchParams({
+        id: v.id,
+        period: selectedPeriod || "all",
+      });
+      const res = await fetch(`/api/accounting/voucher?${sp.toString()}`);
+      const json = (await res.json()) as {
+        voucher?: JournalVoucher;
+        error?: string;
+      };
+      if (!res.ok || !json.voucher) {
+        throw new Error(json.error || "ไม่พบใบสำคัญนี้");
+      }
+      setSelectedVoucher(json.voucher);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "ไม่สามารถเปิดใบสำคัญได้",
       );
-    });
-    return [...list].sort((a, b) => {
-      const mul = journalSortDir === "asc" ? 1 : -1;
-      if (journalSortField === "amount") {
-        return (a.totalDebit - b.totalDebit) * mul;
-      }
-      const cmp = a.entryDate.localeCompare(b.entryDate);
-      if (cmp !== 0) return cmp * mul;
-      return a.documentNo.localeCompare(b.documentNo) * mul;
-    });
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== "journals") return;
+    if (skipInitialJournalFetch.current) {
+      skipInitialJournalFetch.current = false;
+      return;
+    }
+    const delay = searchQuery.trim() ? 220 : 0;
+    const timer = window.setTimeout(() => {
+      void loadJournalList();
+    }, delay);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    initialData.journals,
+    activeTab,
+    selectedPeriod,
     journalBookFilter,
     journalStatusFilter,
     searchQuery,
     journalSortField,
     journalSortDir,
+    journalPage,
+    journalPageSize,
   ]);
 
+  useEffect(() => {
+    // แท็บภาษีโหลดชุดข้อมูลที่คำนวณแล้ว (ไม่แนบใบสำคัญเต็ม); แท็บรายงานโหลด journals เมื่อแท็บย่อยต้องใช้
+    if (activeTab !== "vat") return;
+    if (vatData || vatDataLoading) return;
+    void loadVatData(selectedPeriod);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, selectedPeriod, vatData]);
+
+  const journalRows = journalList?.rows ?? [];
+  const journalTotal = journalList?.total ?? 0;
+  const journalTotalDebitSum = journalList?.totalDebitSum ?? 0;
   const totalJournalPages = Math.max(
     1,
-    journalPageSize > 0
-      ? Math.ceil(filteredJournals.length / journalPageSize)
-      : 1,
+    journalPageSize > 0 ? Math.ceil(journalTotal / journalPageSize) : 1,
   );
-  const safeJournalPage = Math.min(journalPage, totalJournalPages);
-  const pagedJournals = useMemo(() => {
-    if (journalPageSize <= 0) return filteredJournals;
-    const start = (safeJournalPage - 1) * journalPageSize;
-    return filteredJournals.slice(start, start + journalPageSize);
-  }, [filteredJournals, safeJournalPage, journalPageSize]);
+  const safeJournalPage =
+    journalPageSize > 0 ? Math.min(journalPage, totalJournalPages) : 1;
 
   const handleExportGeneralLedgerCsv = () => {
     const headers = [
@@ -927,7 +1281,7 @@ export function AccountingManager({
     );
   };
 
-  const handleExportJournalsCsv = () => {
+  const handleExportJournalsCsv = async () => {
     const headers = [
       "วันที่",
       "เลขที่เอกสาร",
@@ -941,10 +1295,20 @@ export function AccountingManager({
       "เครดิต",
       "สถานะ",
     ];
+    let allRows: JournalVoucher[];
+    try {
+      const all = await fetchJournalPage(1, 0);
+      allRows = all.rows;
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "โหลดรายการสมุดรายวันไม่สำเร็จ",
+      );
+      return;
+    }
     const sourceJournals =
       selectedJournalIds.size > 0
-        ? filteredJournals.filter((v) => selectedJournalIds.has(v.id))
-        : filteredJournals;
+        ? allRows.filter((v) => selectedJournalIds.has(v.id))
+        : allRows;
     const rows: (string | number)[][] = [];
     for (const v of sourceJournals) {
       for (const l of v.lines) {
@@ -1052,9 +1416,25 @@ export function AccountingManager({
     setCreateJvOpen(true);
   };
 
-  const handleViewBillAccounting = (rec: ExpenseRecord) => {
-    const uv = initialData.journals.find((j) => j.id === `uv-${rec.id}`);
-    const pv = initialData.journals.find((j) => j.id === `pv-${rec.id}`);
+  const handleViewBillAccounting = async (rec: ExpenseRecord) => {
+    let journals = initialData.journals;
+    if (!journalsLoaded) {
+      try {
+        const data = await fetchFullOverview(selectedPeriod);
+        if (data) {
+          setInitialData(data);
+          setJournalsLoaded(true);
+          journals = data.journals;
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "โหลดข้อมูลบัญชีไม่สำเร็จ",
+        );
+        return;
+      }
+    }
+    const uv = journals.find((j) => j.id === `uv-${rec.id}`);
+    const pv = journals.find((j) => j.id === `pv-${rec.id}`);
     const voucher = uv ?? pv;
     if (!voucher) {
       toast.error("ยังไม่พบบันทึกบัญชีของบิลนี้");
@@ -1105,7 +1485,7 @@ export function AccountingManager({
         <PrimaryTabGrid
           ariaLabel="เลือกมุมมองระบบบริหารบัญชี"
           value={activeTab}
-          onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+          onValueChange={(v) => handleTabChange(v as MainAccountingTab)}
           options={[
             {
               value: "ledger",
@@ -1404,9 +1784,10 @@ export function AccountingManager({
             <SectionTabs
               ariaLabel="เลือกเล่มสมุดรายวัน"
               value={journalBookFilter}
-              onValueChange={(v) =>
-                setJournalBookFilter(v as JournalBookFilter)
-              }
+              onValueChange={(v) => {
+                setJournalBookFilter(v as JournalBookFilter);
+                setJournalPage(1);
+              }}
               gridClassName="grid-cols-2 sm:grid-cols-3 xl:grid-cols-6"
               options={[
                 { value: "all", label: "ทั้งหมด", description: "สมุดรายวันทั้งหมด", count: initialData.journalCounts.all },
@@ -1441,21 +1822,45 @@ export function AccountingManager({
           periodControl={periodControl}
         />
       ) : activeTab === "vat" ? (
+        !vatData ? (
+          vatDataError ? (
+            <Card className="flex flex-col items-center justify-center gap-2 p-10 text-[13px] font-semibold text-muted-foreground">
+              <span>{vatDataError}</span>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void loadVatData(selectedPeriod)}
+              >
+                ลองใหม่
+              </Button>
+            </Card>
+          ) : (
+            <Card
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-center gap-2 p-10 text-[13px] font-semibold text-muted-foreground"
+            >
+              <Loader2Icon className="size-4 animate-spin text-sky-600" />
+              กำลังโหลดข้อมูลภาษี...
+            </Card>
+          )
+        ) : (
         <AccountingVatTab
           accountingData={initialData}
           expensesData={safeExpensesData}
           creditNotesData={safeCreditNotesData}
+          vatData={vatData}
           periodLabel={periodDisplayLabel}
           periodControl={periodControl}
           seller={seller}
           subView={vatSubView}
           onSubViewChange={setVatSubView}
           onGoToCreateExpense={() => {
-            setActiveTab("expenses");
+            handleTabChange("expenses");
             setExpSubView("ledger");
           }}
           onViewRecord={(rec) => setVatVoucherRecord(rec)}
-          onViewJournal={(voucher) => setSelectedVoucher(voucher)}
+          onViewJournal={(voucher) => void handleVatViewJournal(voucher)}
           onOpenVatClosingJv={({ yearMonth, outputVat, inputVat }) => {
             const outAmt = Math.round((outputVat || 0) * 100) / 100;
             const inAmt = Math.round((inputVat || 0) * 100) / 100;
@@ -1525,6 +1930,7 @@ export function AccountingManager({
             setCreateJvOpen(true);
           }}
         />
+        )
       ) : activeTab === "reports" ? (
         <AccountingReportsTab
           data={initialData}
@@ -1532,7 +1938,16 @@ export function AccountingManager({
           periodControl={periodControl}
           subTab={reportSubTab}
           onSubTabChange={setReportSubTab}
-          onSelectAccount={(acc) => setSelectedAccount(acc)}
+          journalsAvailable={journalsLoaded}
+          journalsError={tabDataError}
+          onRequireJournals={() => {
+            if (!journalsLoaded && !tabDataLoading) {
+              void loadFullOverview(selectedPeriod);
+            }
+          }}
+          onSelectAccount={(acc) => {
+            void openAccountDetail(acc);
+          }}
           onSelectVoucher={(v) => setSelectedVoucher(v)}
           onOpenClosingEntry={() => {
             const revLines = initialData.accounts
@@ -1708,7 +2123,7 @@ export function AccountingManager({
                   return (
                     <tr
                       key={acc.accountCode}
-                      onClick={() => setSelectedAccount(acc)}
+                      onClick={() => void openAccountDetail(acc)}
                       className={cn(
                         "cursor-pointer transition-colors hover:bg-sky-50/50",
                         isChecked && "bg-sky-50/40",
@@ -1798,7 +2213,7 @@ export function AccountingManager({
                             variant="ghost"
                             size="icon-sm"
                             aria-label={`ดูรายการเดินบัญชี ${acc.accountCode}`}
-                            onClick={() => setSelectedAccount(acc)}
+                            onClick={() => void openAccountDetail(acc)}
                           >
                             <EyeIcon className="size-4 text-sky-700" />
                           </Button>
@@ -1831,11 +2246,11 @@ export function AccountingManager({
                   key={acc.accountCode}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setSelectedAccount(acc)}
+                  onClick={() => void openAccountDetail(acc)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setSelectedAccount(acc);
+                      void openAccountDetail(acc);
                     }
                   }}
                   className={cn(
@@ -1929,7 +2344,7 @@ export function AccountingManager({
                       variant="outline"
                       size="sm"
                       className="min-h-10 gap-1.5"
-                      onClick={() => setSelectedAccount(acc)}
+                      onClick={() => void openAccountDetail(acc)}
                     >
                       <EyeIcon className="size-4 text-sky-700" />
                       ดูรายการเดินบัญชี
@@ -2019,9 +2434,15 @@ export function AccountingManager({
             <div className="font-semibold text-foreground">
               รายการสมุดรายวันทั้งหมด{" "}
               <span className="font-mono font-bold text-sky-700">
-                {filteredJournals.length}
+                {journalTotal}
               </span>{" "}
               ใบสำคัญ
+              {journalListLoading && (
+                <span className="ml-2 inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground">
+                  <Loader2Icon className="size-3.5 animate-spin text-sky-600" />
+                  กำลังโหลด...
+                </span>
+              )}
               {selectedJournalIds.size > 0 && (
                 <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-800">
                   เลือกไว้ {selectedJournalIds.size} ใบ
@@ -2033,15 +2454,20 @@ export function AccountingManager({
             </div>
             <div className="font-mono text-[12px] font-semibold text-sky-900">
               ยอดรวมสมุดรายวันที่แสดง: ฿
-              {formatBaht(
-                filteredJournals
-                  .filter((j) => j.status !== "void")
-                  .reduce((s, j) => s + j.totalDebit, 0),
-              )}
+              {formatBaht(journalTotalDebitSum)}
             </div>
           </div>
 
-          {filteredJournals.length === 0 ? (
+          {journalList === null ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center justify-center gap-2 px-4 py-12 text-[13px] font-semibold text-muted-foreground"
+            >
+              <Loader2Icon className="size-4 animate-spin text-sky-600" />
+              กำลังโหลดรายการสมุดรายวัน...
+            </div>
+          ) : journalTotal === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <div className="text-[14px] font-bold text-foreground">
                 ไม่พบรายการสมุดรายวันตามตัวกรองที่เลือก
@@ -2078,8 +2504,8 @@ export function AccountingManager({
                           type="checkbox"
                           aria-label="เลือกใบสำคัญทั้งหมดในหน้านี้"
                           checked={
-                            pagedJournals.length > 0 &&
-                            pagedJournals.every((v) =>
+                            journalRows.length > 0 &&
+                            journalRows.every((v) =>
                               selectedJournalIds.has(v.id),
                             )
                           }
@@ -2087,7 +2513,7 @@ export function AccountingManager({
                             const checked = e.target.checked;
                             setSelectedJournalIds((prev) => {
                               const next = new Set(prev);
-                              for (const v of pagedJournals) {
+                              for (const v of journalRows) {
                                 if (checked) next.add(v.id);
                                 else next.delete(v.id);
                               }
@@ -2101,6 +2527,7 @@ export function AccountingManager({
                         <button
                           type="button"
                           onClick={() => {
+                            setJournalPage(1);
                             if (journalSortField === "date") {
                               setJournalSortDir((d) =>
                                 d === "asc" ? "desc" : "asc",
@@ -2131,6 +2558,7 @@ export function AccountingManager({
                         <button
                           type="button"
                           onClick={() => {
+                            setJournalPage(1);
                             if (journalSortField === "amount") {
                               setJournalSortDir((d) =>
                                 d === "asc" ? "desc" : "asc",
@@ -2160,7 +2588,7 @@ export function AccountingManager({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border bg-card">
-                    {pagedJournals.map((voucher) => {
+                    {journalRows.map((voucher) => {
                       const bookMeta = JOURNAL_BOOK_META[voucher.journalType];
                       const isChecked = selectedJournalIds.has(voucher.id);
                       const isManualEditable =
@@ -2266,38 +2694,12 @@ export function AccountingManager({
                             }}
                           >
                             {isManualEditable && voucher.dbId ? (
-                              <Select
-                                value={voucher.status}
-                                onValueChange={(val) =>
-                                  handleUpdateJournalStatus(
-                                    voucher.dbId!,
-                                    val as "approved" | "pending" | "void",
-                                  )
-                                }
-                              >
-                                <SelectTrigger
-                                  aria-label={`เปลี่ยนสถานะเอกสาร ${voucher.documentNo}`}
-                                  className={cn(
-                                    "h-8 min-h-8 w-[132px] rounded-full border px-2.5 text-[11.5px] font-bold",
-                                    voucher.status === "approved"
-                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                      : voucher.status === "pending"
-                                        ? "border-amber-200 bg-amber-50 text-amber-800"
-                                        : "border-slate-200 bg-slate-100 text-slate-600",
-                                  )}
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="approved">
-                                    อนุมัติแล้ว
-                                  </SelectItem>
-                                  <SelectItem value="pending">
-                                    รอดำเนินการ
-                                  </SelectItem>
-                                  <SelectItem value="void">ยกเลิก</SelectItem>
-                                </SelectContent>
-                              </Select>
+                              <JournalStatusControl
+                                voucher={voucher}
+                                editingId={journalStatusEditingId}
+                                onEditingIdChange={setJournalStatusEditingId}
+                                onUpdateStatus={handleUpdateJournalStatus}
+                              />
                             ) : (
                               <span
                                 className={cn(
@@ -2397,7 +2799,7 @@ export function AccountingManager({
 
               {/* มือถือ/แท็บเล็ต: การ์ดต่อใบสำคัญ (ตารางซ่อนบนจอ <1024px) */}
               <div className="flex flex-col gap-2 p-3 min-[1360px]:hidden print:hidden">
-                {pagedJournals.map((voucher) => {
+                {journalRows.map((voucher) => {
                   const bookMeta = JOURNAL_BOOK_META[voucher.journalType];
                   const isChecked = selectedJournalIds.has(voucher.id);
                   const isManualEditable =
@@ -2497,34 +2899,12 @@ export function AccountingManager({
 
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2">
                         {isManualEditable && voucher.dbId ? (
-                          <Select
-                            value={voucher.status}
-                            onValueChange={(val) =>
-                              handleUpdateJournalStatus(
-                                voucher.dbId!,
-                                val as "approved" | "pending" | "void",
-                              )
-                            }
-                          >
-                            <SelectTrigger
-                              aria-label={`เปลี่ยนสถานะเอกสาร ${voucher.documentNo}`}
-                              className={cn(
-                                "h-8 min-h-8 w-[132px] rounded-full border px-2.5 text-[11.5px] font-bold",
-                                voucher.status === "approved"
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : voucher.status === "pending"
-                                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                                    : "border-slate-200 bg-slate-100 text-slate-600",
-                              )}
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="approved">อนุมัติแล้ว</SelectItem>
-                              <SelectItem value="pending">รอดำเนินการ</SelectItem>
-                              <SelectItem value="void">ยกเลิก</SelectItem>
-                            </SelectContent>
-                          </Select>
+                          <JournalStatusControl
+                            voucher={voucher}
+                            editingId={journalStatusEditingId}
+                            onEditingIdChange={setJournalStatusEditingId}
+                            onUpdateStatus={handleUpdateJournalStatus}
+                          />
                         ) : (
                           <span
                             className={cn(
@@ -2646,7 +3026,7 @@ export function AccountingManager({
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-muted-foreground">
                     หน้า {safeJournalPage} / {totalJournalPages} (รวม{" "}
-                    {filteredJournals.length} ใบสำคัญ)
+                    {journalTotal} ใบสำคัญ)
                   </span>
                   <div className="flex items-center gap-1">
                     <Button
@@ -2686,14 +3066,16 @@ export function AccountingManager({
         <AccountLedgerDetailDialog
           open={Boolean(selectedAccount)}
           onOpenChange={(open) => {
-            if (!open) setSelectedAccount(null);
+            if (!open) {
+              accountMovementsSeq.current += 1;
+              setAccountMovementsLoading(false);
+              setSelectedAccount(null);
+            }
           }}
           account={selectedAccount}
+          movementsLoading={accountMovementsLoading}
           onSelectVoucher={(voucherId) => {
-            const found = initialData.journals.find((j) => j.id === voucherId);
-            if (found) {
-              setSelectedVoucher(found);
-            }
+            void openVoucherById(voucherId);
           }}
           onEditAccount={handleOpenEditAccount}
           onRecordEntryForAccount={handleOpenRecordEntryForAccount}
@@ -2710,11 +3092,11 @@ export function AccountingManager({
           seller={seller}
           onViewAccounting={(rec) => {
             setVatVoucherRecord(null);
-            handleViewBillAccounting(rec);
+            void handleViewBillAccounting(rec);
           }}
           onEditRecord={(rec) => {
             setVatVoucherRecord(null);
-            setActiveTab("expenses");
+            handleTabChange("expenses");
             setExpSubView("ledger");
             setVatEditRecord(rec);
           }}
@@ -2742,7 +3124,7 @@ export function AccountingManager({
               return;
             }
             setSelectedVoucher(null);
-            setActiveTab("expenses");
+            handleTabChange("expenses");
             setExpSubView("ledger");
             setVatEditRecord(rec);
           }}

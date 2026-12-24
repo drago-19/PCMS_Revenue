@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIcon,
   CheckCircle2Icon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   DownloadIcon,
   FileBarChart2Icon,
   LandmarkIcon,
@@ -37,6 +39,9 @@ export type ReportSubTab =
   | "movements"
   | "closing";
 
+/** จำนวนบรรทัดรายการเคลื่อนไหวต่อหน้า (ข้อมูลมีได้เกือบสองพันบรรทัด) */
+const MOVEMENT_PAGE_SIZE = 20;
+
 function downloadCsvFile(filename: string, csvContent: string) {
   const bom = "\uFEFF";
   const blob = new Blob([bom + csvContent], {
@@ -69,6 +74,9 @@ export function AccountingReportsTab({
   onSelectAccount,
   onSelectVoucher,
   onOpenClosingEntry,
+  journalsAvailable = true,
+  journalsError,
+  onRequireJournals,
 }: {
   data: AccountingOverviewData;
   periodLabel: string;
@@ -78,6 +86,10 @@ export function AccountingReportsTab({
   onSelectAccount: (acc: GeneralLedgerAccountRow) => void;
   onSelectVoucher?: (voucher: JournalVoucher) => void;
   onOpenClosingEntry: () => void;
+  /** false = journals ยังไม่ถูกโหลดมา (งบทดลอง/งบกำไรขาดทุน/งบฐานะใช้ accounts อย่างเดียว) */
+  journalsAvailable?: boolean;
+  journalsError?: string | null;
+  onRequireJournals?: () => void;
 }) {
   const [internalSubTab, setInternalSubTab] = useState<ReportSubTab>(
     controlledSubTab || "trial_balance",
@@ -94,6 +106,16 @@ export function AccountingReportsTab({
   }, [controlledSubTab]);
   const [hideZeroRows, setHideZeroRows] = useState(false);
   const [includeDrafts, setIncludeDrafts] = useState(true);
+  const [movementPage, setMovementPage] = useState(1);
+  const [printAllMovements, setPrintAllMovements] = useState(false);
+
+  // รายการเคลื่อนไหว/ปิดงบ และการคำนวณใหม่ตอนเอาร่างออกต้องใช้ journals — แท็บอื่นไม่ต้องดึง
+  const needsJournals =
+    subTab === "movements" || subTab === "closing" || !includeDrafts;
+  const waitingJournals = needsJournals && !journalsAvailable;
+  useEffect(() => {
+    if (waitingJournals) onRequireJournals?.();
+  }, [waitingJournals, onRequireJournals]);
 
   const movementLines = useMemo(() => {
     const list: {
@@ -130,6 +152,45 @@ export function AccountingReportsTab({
     }
     return list;
   }, [data.journals, includeDrafts]);
+
+  const totalMovementPages = Math.max(
+    1,
+    Math.ceil(movementLines.length / MOVEMENT_PAGE_SIZE),
+  );
+  const safeMovementPage = Math.min(movementPage, totalMovementPages);
+  const pagedMovementLines = useMemo(
+    () =>
+      movementLines.slice(
+        (safeMovementPage - 1) * MOVEMENT_PAGE_SIZE,
+        safeMovementPage * MOVEMENT_PAGE_SIZE,
+      ),
+    [movementLines, safeMovementPage],
+  );
+
+  useEffect(() => {
+    setMovementPage(1);
+  }, [subTab, includeDrafts]);
+
+  // เวลาพิมพ์ให้ตารางเคลื่อนไหวแสดงครบทุกบรรทัดก่อนเรียก window.print()
+  useEffect(() => {
+    if (!printAllMovements) return;
+    const timer = window.setTimeout(() => window.print(), 80);
+    return () => window.clearTimeout(timer);
+  }, [printAllMovements]);
+
+  useEffect(() => {
+    const clear = () => setPrintAllMovements(false);
+    window.addEventListener("afterprint", clear);
+    return () => window.removeEventListener("afterprint", clear);
+  }, []);
+
+  const handlePrintReport = () => {
+    if (subTab === "movements" && movementLines.length > MOVEMENT_PAGE_SIZE) {
+      setPrintAllMovements(true);
+      return;
+    }
+    window.print();
+  };
 
   const closingVouchers = useMemo(
     () =>
@@ -514,7 +575,7 @@ export function AccountingReportsTab({
             value: "movements",
             label: "เคลื่อนไหว",
             description: "รายการเคลื่อนไหว",
-            count: movementLines.length,
+            count: journalsAvailable ? movementLines.length : undefined,
             icon: ActivityIcon,
           },
           {
@@ -556,6 +617,7 @@ export function AccountingReportsTab({
             type="button"
             variant="outline"
             onClick={handleExportReportCsv}
+            disabled={waitingJournals}
             className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <DownloadIcon className="size-3.5 text-emerald-700" />
@@ -565,7 +627,8 @@ export function AccountingReportsTab({
           <Button
             type="button"
             variant="outline"
-            onClick={() => window.print()}
+            onClick={handlePrintReport}
+            disabled={waitingJournals}
             className="min-h-10 w-full gap-1 px-2.5 text-[11.5px] font-semibold sm:w-auto"
           >
             <PrinterIcon className="size-3.5" />
@@ -574,8 +637,30 @@ export function AccountingReportsTab({
         </div>
       </div>
 
+      {waitingJournals && (
+        <Card
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-center gap-2 p-10 text-[13px] font-semibold text-muted-foreground"
+        >
+          {journalsError ? (
+            <>
+              <span>{journalsError}</span>
+              <Button type="button" variant="outline" onClick={onRequireJournals}>
+                ลองใหม่
+              </Button>
+            </>
+          ) : (
+            <>
+              <Loader2Icon className="size-4 animate-spin text-sky-600" />
+              กำลังโหลดรายการใบสำคัญสำหรับรายงาน...
+            </>
+          )}
+        </Card>
+      )}
+
       {/* Report 1: Trial Balance */}
-      {subTab === "trial_balance" && (
+      {!waitingJournals && subTab === "trial_balance" && (
         <Card className="overflow-hidden border-border">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3">
             <div>
@@ -831,7 +916,7 @@ export function AccountingReportsTab({
       )}
 
       {/* Report 2: Income Statement (P&L) */}
-      {subTab === "income_statement" && (
+      {!waitingJournals && subTab === "income_statement" && (
         <Card className="overflow-hidden border-border p-4 sm:p-6">
           <div className="flex flex-col justify-between gap-2 border-b border-border pb-4 sm:flex-row sm:items-center">
             <div>
@@ -944,7 +1029,7 @@ export function AccountingReportsTab({
       )}
 
       {/* Report 3: Balance Sheet */}
-      {subTab === "balance_sheet" && (
+      {!waitingJournals && subTab === "balance_sheet" && (
         <Card className="overflow-hidden border-border p-4 sm:p-6">
           <div className="flex flex-col justify-between gap-2 border-b border-border pb-4 sm:flex-row sm:items-center">
             <div>
@@ -1112,7 +1197,7 @@ export function AccountingReportsTab({
       )}
 
       {/* Report 4: รายการเคลื่อนไหว (Account Movements) */}
-      {subTab === "movements" && (
+      {!waitingJournals && subTab === "movements" && (
         <Card className="overflow-hidden border-border">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/20 px-4 py-3">
             <div>
@@ -1133,7 +1218,7 @@ export function AccountingReportsTab({
           </div>
 
           <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
-            {movementLines.map((row) => {
+            {pagedMovementLines.map((row) => {
               const bookMeta = JOURNAL_BOOK_META[row.journalType];
               const headAmount =
                 row.debit > 0 ? row.debit : row.credit > 0 ? row.credit : null;
@@ -1240,7 +1325,12 @@ export function AccountingReportsTab({
             </div>
           </div>
 
-          <div className="hidden min-[1360px]:block print:block">
+          <div
+            className={cn(
+              "hidden print:block",
+              !printAllMovements && "min-[1360px]:block",
+            )}
+          >
             <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] border-collapse text-left text-[12.5px]">
               <thead className="bg-sky-700 text-white">
@@ -1258,7 +1348,7 @@ export function AccountingReportsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border bg-card">
-                {movementLines.map((row) => {
+                {(printAllMovements ? movementLines : pagedMovementLines).map((row) => {
                   const bookMeta = JOURNAL_BOOK_META[row.journalType];
                   return (
                     <tr
@@ -1322,11 +1412,43 @@ export function AccountingReportsTab({
             </table>
             </div>
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/15 px-4 py-2.5 text-[12px] print:hidden">
+            <span className="font-mono text-muted-foreground">
+              หน้า {safeMovementPage} / {totalMovementPages} (รวม{" "}
+              {movementLines.length} รายการ)
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label="หน้าก่อนหน้ารายการเคลื่อนไหว"
+                disabled={safeMovementPage <= 1}
+                onClick={() => setMovementPage((p) => Math.max(1, p - 1))}
+              >
+                <ChevronLeftIcon className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label="หน้าถัดไปรายการเคลื่อนไหว"
+                disabled={safeMovementPage >= totalMovementPages}
+                onClick={() =>
+                  setMovementPage((p) =>
+                    Math.min(totalMovementPages, p + 1),
+                  )
+                }
+              >
+                <ChevronRightIcon className="size-4" />
+              </Button>
+            </div>
+          </div>
         </Card>
       )}
 
       {/* Report 5: ปิดงบบัญชี — รายได้และค่าใช้จ่าย */}
-      {subTab === "closing" && (
+      {!waitingJournals && subTab === "closing" && (
         <Card className="overflow-hidden border-border p-4 sm:p-6">
           <div className="flex flex-col justify-between gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
             <div>
