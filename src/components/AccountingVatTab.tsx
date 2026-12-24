@@ -2537,13 +2537,13 @@ export function AccountingVatTab({
 
             <table className="mt-2 w-full table-fixed border-collapse border border-black text-[11px] leading-tight">
               <colgroup>
-                <col className="w-[9%]" />
-                <col className="w-[20%]" />
-                <col className="w-[11.5%]" />
-                <col className="w-[28.3%]" />
-                <col className="w-[10.4%]" />
-                <col className="w-[10.4%]" />
-                <col className="w-[10.4%]" />
+                <col className="w-[10%]" />
+                <col className="w-[22%]" />
+                <col className="w-[11%]" />
+                <col className="w-[22%]" />
+                <col className="w-[11.7%]" />
+                <col className="w-[11.7%]" />
+                <col className="w-[11.6%]" />
               </colgroup>
               <thead>
                 <tr>
@@ -2601,10 +2601,10 @@ export function AccountingVatTab({
                       <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
                         {formatBuddhistDate(row.entryDate)}
                       </td>
-                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                      <td className="vat-input-print-wrap border border-black px-1.5 py-1 text-center align-middle break-words">
                         {row.taxInvoiceNo || "-"}
                       </td>
-                      <td className="border border-black px-1.5 py-1 text-center align-middle whitespace-nowrap">
+                      <td className="vat-input-print-wrap border border-black px-1.5 py-1 text-center align-middle break-words">
                         {row.vendorTaxId || "-"}
                       </td>
                       <td className="vat-input-print-wrap border border-black px-1.5 py-1 text-center align-middle break-words">
