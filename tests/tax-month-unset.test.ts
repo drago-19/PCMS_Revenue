@@ -62,6 +62,21 @@ test("tax-month-unset: dialog has a checkbox to leave the tax month unset", () =
   );
 });
 
+test("tax-month-unset: VAT month filter offers an ยังไม่เลือกเดือน option", () => {
+  const vatTab = fs.readFileSync(
+    path.resolve(process.cwd(), "src/components/AccountingVatTab.tsx"),
+    "utf8",
+  );
+  assert.match(vatTab, /const UNSET_MONTH_FILTER = "__unset__"/);
+  assert.match(
+    vatTab,
+    /<SelectItem value=\{UNSET_MONTH_FILTER\}>\s*ยังไม่เลือกเดือน \(/,
+  );
+  assert.match(vatTab, /return inputVatRows\.filter\(\(r\) => !r\.yearMonth\);/);
+  assert.match(vatTab, /return outputVatRows\.filter\(\(r\) => !r\.yearMonth\);/);
+  assert.match(vatTab, /unsetVatRowCount/);
+});
+
 test("tax-month-unset: manual journal saves empty tax month, shows in period range, and can be assigned later", async (t) => {
   try {
     await ensureSchema();

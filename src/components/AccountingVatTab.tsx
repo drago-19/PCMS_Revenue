@@ -118,6 +118,9 @@ function escapeCsvCell(val: string | number): string {
   return s;
 }
 
+/** ค่าในตัวกรองเดือนภาษีสำหรับรายการที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" */
+const UNSET_MONTH_FILTER = "__unset__";
+
 /** ป้ายงวดเดือนภาษี — yearMonth ว่างคือใบสำคัญที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" */
 function vatYearMonthLabel(yearMonth: string): string {
   return yearMonth ? formatThaiMonthYearShort(yearMonth) : "ยังไม่เลือกเดือนที่ใช้";
@@ -186,6 +189,7 @@ export function AccountingVatTab({
   const allActiveExpenseRecords = useMemo<ExpenseRecord[]>(() => {
     const list = expensesData.records.filter((r) => r.paymentStatus !== "void");
     if (selectedMonthFilter === "all") return list;
+    if (selectedMonthFilter === UNSET_MONTH_FILTER) return [];
     return list.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [expensesData.records, selectedMonthFilter]);
 
@@ -305,18 +309,34 @@ export function AccountingVatTab({
     return list;
   }, [outputVatRows, inputVatRows]);
 
+  // ใบสำคัญสมุดรายวัน (UV/JV/SV) ที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" — ใช้เป็นตัวเลือกในช่องกรองเดือน
+  const unsetVatRowCount = useMemo(
+    () =>
+      inputVatRows.filter((row) => !row.yearMonth).length +
+      outputVatRows.filter((row) => !row.yearMonth).length,
+    [inputVatRows, outputVatRows],
+  );
+
   const filteredMonthlyRows = useMemo(() => {
     if (selectedMonthFilter === "all") return monthlyVatRows;
+    // รายการที่ยังไม่เลือกเดือนยังไม่ถูกจัดเข้างวด ภ.พ.30 จึงไม่มีแถวสรุปรายเดือน
+    if (selectedMonthFilter === UNSET_MONTH_FILTER) return [];
     return monthlyVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [monthlyVatRows, selectedMonthFilter]);
 
   const filteredOutputRows = useMemo(() => {
     if (selectedMonthFilter === "all") return outputVatRows;
+    if (selectedMonthFilter === UNSET_MONTH_FILTER) {
+      return outputVatRows.filter((r) => !r.yearMonth);
+    }
     return outputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [outputVatRows, selectedMonthFilter]);
 
   const filteredInputVatRows = useMemo(() => {
     if (selectedMonthFilter === "all") return inputVatRows;
+    if (selectedMonthFilter === UNSET_MONTH_FILTER) {
+      return inputVatRows.filter((r) => !r.yearMonth);
+    }
     return inputVatRows.filter((r) => r.yearMonth === selectedMonthFilter);
   }, [inputVatRows, selectedMonthFilter]);
 
@@ -344,7 +364,9 @@ export function AccountingVatTab({
   const printMonthLabel =
     selectedMonthFilter === "all"
       ? "ทุกเดือน"
-      : formatThaiMonthYear(selectedMonthFilter);
+      : selectedMonthFilter === UNSET_MONTH_FILTER
+        ? "ยังไม่เลือกเดือนที่ใช้"
+        : formatThaiMonthYear(selectedMonthFilter);
 
   const outputDetailVoucher = useMemo<JournalVoucher | null>(() => {
     if (!outputDetail) return null;
@@ -399,6 +421,10 @@ export function AccountingVatTab({
   }, [filteredMonthlyRows]);
 
   const handleExportCsv = () => {
+    const filterFileTag =
+      selectedMonthFilter === UNSET_MONTH_FILTER
+        ? "unset-month"
+        : selectedMonthFilter;
     if (subView === "pp30_summary") {
       const headers = [
         "งวดภาษี (เดือน)",
@@ -455,7 +481,7 @@ export function AccountingVatTab({
         headers.map(escapeCsvCell).join(","),
         ...rows.map((r) => r.map(escapeCsvCell).join(",")),
       ].join("\n");
-      downloadCsvFile(`output-vat-report-${selectedMonthFilter}.csv`, csv);
+      downloadCsvFile(`output-vat-report-${filterFileTag}.csv`, csv);
       toast.success("ดาวน์โหลดรายงานภาษีขายเรียบร้อย");
     } else {
       const headers = [
@@ -492,7 +518,7 @@ export function AccountingVatTab({
         headers.map(escapeCsvCell).join(","),
         ...rows.map((r) => r.map(escapeCsvCell).join(",")),
       ].join("\n");
-      downloadCsvFile(`input-vat-report-${selectedMonthFilter}.csv`, csv);
+      downloadCsvFile(`input-vat-report-${filterFileTag}.csv`, csv);
       toast.success("ดาวน์โหลดรายงานภาษีซื้อเรียบร้อย");
     }
   };
@@ -662,6 +688,9 @@ export function AccountingVatTab({
               <SelectItem value="all">
                 ทุกเดือนภาษี ({monthlyVatRows.length})
               </SelectItem>
+              <SelectItem value={UNSET_MONTH_FILTER}>
+                ยังไม่เลือกเดือน ({unsetVatRowCount})
+              </SelectItem>
               {monthlyVatRows.map((m) => (
                 <SelectItem key={m.yearMonth} value={m.yearMonth}>
                   เดือนที่ใช้ภาษี {formatThaiMonthYearShort(m.yearMonth)}
@@ -727,7 +756,9 @@ export function AccountingVatTab({
           <div className="flex flex-col gap-2 p-2.5 min-[1360px]:hidden print:hidden">
             {filteredMonthlyRows.length === 0 ? (
               <p className="px-2 py-8 text-center text-[12.5px] text-muted-foreground">
-                ยังไม่มีรายการภาษีขายหรือภาษีซื้อในงวดที่เลือก
+                {selectedMonthFilter === UNSET_MONTH_FILTER
+                  ? "รายการที่ยังไม่เลือกเดือนที่ใช้ภาษีจะยังไม่ถูกจัดเข้างวด ภ.พ.30 — เลือกดูรายการได้ที่แท็บ ภาษีซื้อ ภ.พ.30"
+                  : "ยังไม่มีรายการภาษีขายหรือภาษีซื้อในงวดที่เลือก"}
               </p>
             ) : (
               filteredMonthlyRows.map((row) => {
@@ -916,7 +947,9 @@ export function AccountingVatTab({
                       colSpan={8}
                       className="px-4 py-10 text-center text-muted-foreground"
                     >
-                      ยังไม่มีรายการภาษีขายหรือภาษีซื้อในงวดที่เลือก
+                      {selectedMonthFilter === UNSET_MONTH_FILTER
+                        ? "รายการที่ยังไม่เลือกเดือนที่ใช้ภาษีจะยังไม่ถูกจัดเข้างวด ภ.พ.30 — เลือกดูรายการได้ที่แท็บ ภาษีซื้อ ภ.พ.30"
+                        : "ยังไม่มีรายการภาษีขายหรือภาษีซื้อในงวดที่เลือก"}
                     </td>
                   </tr>
                 ) : (
@@ -1222,10 +1255,14 @@ export function AccountingVatTab({
           {filteredInputVatRows.length === 0 ? (
             <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
               <div className="text-[14px] font-bold text-foreground">
-                ยังไม่มีรายการภาษีซื้อ 7% ในงวดที่เลือก
+                {selectedMonthFilter === UNSET_MONTH_FILTER
+                  ? "ไม่มีรายการภาษีซื้อที่ยังไม่เลือกเดือนที่ใช้ภาษี"
+                  : "ยังไม่มีรายการภาษีซื้อ 7% ในงวดที่เลือก"}
               </div>
               <p className="mt-1 max-w-[560px] text-[12.5px] text-muted-foreground">
-                ภาษีซื้อจากสมุดรายวันซื้อ (UV) หรือสมุดรายวันทั่วไป (JV) ที่เดบิตบัญชี 17111 และบิลค่าใช้จ่ายที่เลือกคำนวณภาษีมูลค่าเพิ่ม 7% จะปรากฏที่นี่โดยอัตโนมัติ — เลือกเดือนที่ใช้ภาษีจากช่องด้านบนเพื่อกรองตามงวด ภ.พ.30
+                {selectedMonthFilter === UNSET_MONTH_FILTER
+                  ? "ใบสำคัญสมุดรายวันซื้อ (UV) / ทั่วไป (JV) ที่ติ๊ก \"ยังไม่เลือกเดือนที่ใช้\" จะแสดงที่นี่ — เปิดใบสำคัญเพื่อแก้ไขแล้วเลือกเดือนที่ใช้ภาษีได้ภายหลัง"
+                  : "ภาษีซื้อจากสมุดรายวันซื้อ (UV) หรือสมุดรายวันทั่วไป (JV) ที่เดบิตบัญชี 17111 และบิลค่าใช้จ่ายที่เลือกคำนวณภาษีมูลค่าเพิ่ม 7% จะปรากฏที่นี่โดยอัตโนมัติ — เลือกเดือนที่ใช้ภาษีจากช่องด้านบนเพื่อกรองตามงวด ภ.พ.30"}
               </p>
             </div>
           ) : (
