@@ -118,6 +118,16 @@ function escapeCsvCell(val: string | number): string {
   return s;
 }
 
+/** ป้ายงวดเดือนภาษี — yearMonth ว่างคือใบสำคัญที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" */
+function vatYearMonthLabel(yearMonth: string): string {
+  return yearMonth ? formatThaiMonthYearShort(yearMonth) : "ยังไม่เลือกเดือนที่ใช้";
+}
+
+/** ป้ายงวดในตาราง/การ์ด — คืนคำว่า "งวด ..." หรือข้อความเมื่อยังไม่เลือก */
+function vatPeriodLabel(yearMonth: string): string {
+  return yearMonth ? `งวด ${formatThaiMonthYearShort(yearMonth)}` : "ยังไม่เลือกเดือนที่ใช้";
+}
+
 export function AccountingVatTab({
   accountingData,
   expensesData,
@@ -432,7 +442,7 @@ export function AccountingVatTab({
         "ยอดรวมทั้งสิ้น (รวมภาษี)",
       ];
       const rows = filteredOutputRows.map((r) => [
-        r.yearMonth,
+        r.yearMonth || "ยังไม่เลือกเดือนที่ใช้",
         r.entryDate,
         r.documentNo,
         r.channel,
@@ -465,7 +475,7 @@ export function AccountingVatTab({
         const base = round2(r.baseAmount);
         const vat = round2(r.vatAmount);
         return [
-          r.yearMonth,
+          r.yearMonth || "ยังไม่เลือกเดือนที่ใช้",
           r.entryDate,
           inputVatSourceLabel(r, true),
           r.taxInvoiceNo || "-",
@@ -1062,7 +1072,7 @@ export function AccountingVatTab({
                       {row.documentNo}
                     </div>
                     <div className="text-[12px] text-muted-foreground">
-                      {formatThaiMonthYearShort(row.yearMonth)} · {formatThaiDate(row.entryDate)}
+                      {vatYearMonthLabel(row.yearMonth)} · {formatThaiDate(row.entryDate)}
                     </div>
                   </div>
                   <Badge
@@ -1142,7 +1152,7 @@ export function AccountingVatTab({
                     className="cursor-pointer hover:bg-sky-50/40"
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-bold">
-                      {formatThaiMonthYearShort(row.yearMonth)}
+                      {vatYearMonthLabel(row.yearMonth)}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 font-mono">
                       {formatThaiDate(row.entryDate)}
@@ -1248,7 +1258,7 @@ export function AccountingVatTab({
                           {row.documentNo}
                         </div>
                         <div className="font-mono text-[12px] text-muted-foreground">
-                          {formatThaiDate(row.entryDate)} · งวด {formatThaiMonthYearShort(row.yearMonth)}
+                          {formatThaiDate(row.entryDate)} · {vatPeriodLabel(row.yearMonth)}
                         </div>
                       </div>
                       <Badge
@@ -1359,7 +1369,7 @@ export function AccountingVatTab({
                         <td className="whitespace-nowrap px-4 py-3 font-mono">
                           <div>{formatThaiDate(row.entryDate)}</div>
                           <div className="text-[11px] text-muted-foreground">
-                            งวด {formatThaiMonthYearShort(row.yearMonth)}
+                            {vatPeriodLabel(row.yearMonth)}
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3">
@@ -1892,7 +1902,7 @@ export function AccountingVatTab({
             </DialogTitle>
             <DialogDescription className="text-[12px]">
               งวดภาษี{" "}
-              {outputDetail ? formatThaiMonthYearShort(outputDetail.yearMonth) : "-"}{" "}
+              {outputDetail ? vatYearMonthLabel(outputDetail.yearMonth) : "-"}{" "}
               · ใบสำคัญขาย{" "}
               {outputDetail?.documentNo}
             </DialogDescription>

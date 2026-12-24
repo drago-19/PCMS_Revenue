@@ -91,7 +91,9 @@ export function buildInputVatRows(
     rows.push({
       id: `${voucher.journalType === "JV" ? "jv" : "uv"}-${voucher.id}`,
       source: "journal",
-      yearMonth: voucher.yearMonth || voucher.entryDate.slice(0, 7),
+      // ใบสำคัญที่ติ๊ก "ยังไม่เลือกเดือนที่ใช้" มี yearMonth = "" — ห้ามเดาเป็นเดือนวันที่เอกสาร
+      // ไม่งั้นรายการจะถูกจัดเข้า ภ.พ.30 ผิดงวดก่อนผู้ใช้เลือกเดือนเอง
+      yearMonth: voucher.yearMonth,
       entryDate: voucher.entryDate,
       documentNo: voucher.documentNo,
       taxInvoiceNo: rec?.taxInvoiceNo || voucher.referenceNo || "",

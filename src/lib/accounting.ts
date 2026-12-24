@@ -438,7 +438,8 @@ function mapManualJournalRow(r: Record<string, unknown>): JournalVoucher {
     documentNo: String(r.document_no || `JV${entryDate.replace(/-/g, "")}${String(id).padStart(4, "0")}`),
     journalType,
     entryDate,
-    yearMonth: String(r.year_month || entryDate.slice(0, 7)),
+    yearMonth:
+      r.year_month == null ? entryDate.slice(0, 7) : String(r.year_month),
     contactName: String(r.contact_name || ""),
     referenceNo: String(r.reference_no || ""),
     description: String(r.description || ""),
@@ -454,7 +455,7 @@ function mapManualJournalRow(r: Record<string, unknown>): JournalVoucher {
 
 export interface CreateManualJournalInput {
   entryDate: string;
-  /** เดือนที่ใช้ภาษี (YYYY-MM) — ไม่ส่ง = ใช้เดือนของวันที่เอกสาร */
+  /** เดือนที่ใช้ภาษี (YYYY-MM) — ไม่ส่ง = ใช้เดือนของวันที่เอกสาร, "" = ยังไม่เลือกเดือนที่ใช้ */
   taxMonth?: string;
   journalType?: JournalBookType;
   documentPrefix?: "JV" | "OP" | "UV" | "SV" | "PV" | "RV";
@@ -464,6 +465,21 @@ export interface CreateManualJournalInput {
   remarks?: string;
   status?: JournalEntryStatus;
   lines: JournalEntryLine[];
+}
+
+/**
+ * แปลงค่าเดือนที่ใช้ภาษีจากฟอร์มเป็น year_month ของ journal_entries:
+ * - ไม่ส่งมา (undefined) = ใช้เดือนของวันที่เอกสารเหมือนเดิม
+ * - "" = ติ๊ก "ยังไม่เลือกเดือนที่ใช้" → เก็บว่างไว้ก่อน ไปกำหนดงวดทีหลังได้
+ * - YYYY-MM = ใช้ตามที่เลือก, รูปแบบอื่น = fallback เดือนของวันที่เอกสาร
+ */
+export function resolveJournalYearMonth(
+  taxMonth: string | undefined,
+  entryDate: string,
+): string {
+  if (taxMonth === undefined) return entryDate.slice(0, 7);
+  if (taxMonth === "") return "";
+  return /^\d{4}-\d{2}$/.test(taxMonth) ? taxMonth : entryDate.slice(0, 7);
 }
 
 export async function createManualJournalEntry(
@@ -497,10 +513,7 @@ export async function createManualJournalEntry(
   const prefix = rawPrefix === "OP" ? "OP" : journalType;
   const dateCompact = input.entryDate.replace(/-/g, "");
   const docPrefix = `${prefix}${dateCompact}`;
-  const yearMonth =
-    input.taxMonth && /^\d{4}-\d{2}$/.test(input.taxMonth)
-      ? input.taxMonth
-      : input.entryDate.slice(0, 7);
+  const yearMonth = resolveJournalYearMonth(input.taxMonth, input.entryDate);
   const description =
     String(input.description || "").trim().slice(0, 240) ||
     "สมุดรายวันทั่วไป";
@@ -622,10 +635,7 @@ export async function saveExpenseVoucherOverride(
     throw new Error(validation.error || "รายการเดบิต/เครดิตไม่สมดุล");
   }
 
-  const yearMonth =
-    input.taxMonth && /^\d{4}-\d{2}$/.test(input.taxMonth)
-      ? input.taxMonth
-      : input.entryDate.slice(0, 7);
+  const yearMonth = resolveJournalYearMonth(input.taxMonth, input.entryDate);
   const description =
     String(input.description || "").trim().slice(0, 240) ||
     `ใบสำคัญ${expectedType}`;
@@ -745,10 +755,7 @@ export async function updateManualJournalEntry(
     throw new Error(validation.error || "รายการเดบิต/เครดิตไม่สมดุล");
   }
 
-  const yearMonth =
-    input.taxMonth && /^\d{4}-\d{2}$/.test(input.taxMonth)
-      ? input.taxMonth
-      : input.entryDate.slice(0, 7);
+  const yearMonth = resolveJournalYearMonth(input.taxMonth, input.entryDate);
   const rawPrefix =
     input.documentPrefix || input.journalType
       ? String(input.documentPrefix || input.journalType)
@@ -1014,7 +1021,8 @@ export async function getAccountingOverview(
     }
     if (parsedPeriod.mode === "month_range") {
       return {
-        sql: `SELECT * FROM journal_entries WHERE year_month >= $1 AND year_month <= $2 ORDER BY entry_date DESC, id DESC`,
+        // year_month ว่าง = ยังไม่เลือกเดือนที่ใช้ภาษี → ใช้งวดของวันที่เอกสารแทนเพื่อไม่ให้ใบสำคัญหายจากตัวกรองงวด
+        sql: `SELECT * FROM journal_entries WHERE COALESCE(NULLIF(year_month, ''), SUBSTRING(entry_date FROM 1 FOR 7)) >= $1 AND COALESCE(NULLIF(year_month, ''), SUBSTRING(entry_date FROM 1 FOR 7)) <= $2 ORDER BY entry_date DESC, id DESC`,
         params: [parsedPeriod.start!, parsedPeriod.end!],
       };
     }
@@ -1069,6 +1077,9 @@ export async function getAccountingOverview(
          SELECT DISTINCT year_month AS ym FROM monthly_expenses WHERE amount > 0 AND year_month ~ '^[0-9]{4}-[0-9]{2}'
          UNION
          SELECT DISTINCT year_month AS ym FROM journal_entries WHERE year_month ~ '^[0-9]{4}-[0-9]{2}'
+         UNION
+         SELECT DISTINCT SUBSTRING(entry_date FROM 1 FOR 7) AS ym FROM journal_entries
+         WHERE year_month !~ '^[0-9]{4}-[0-9]{2}' AND entry_date ~ '^[0-9]{4}-[0-9]{2}'
          ORDER BY ym DESC`,
         [],
         db,

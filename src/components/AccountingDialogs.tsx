@@ -921,7 +921,10 @@ export function JournalVoucherDetailDialog({
                 วันที่: {formatThaiDate(voucher.entryDate)}
               </div>
               <div className="text-[12px] text-slate-600">
-                เดือนที่ใช้ภาษี: {formatThaiMonthYearShort(voucher.yearMonth)}
+                เดือนที่ใช้ภาษี:{" "}
+                {voucher.yearMonth
+                  ? formatThaiMonthYearShort(voucher.yearMonth)
+                  : "ยังไม่เลือกเดือนที่ใช้"}
               </div>
             </div>
           </div>
@@ -1246,7 +1249,7 @@ export interface InitialJournalDraft {
   overrideVoucherId?: string;
   documentPrefix?: JournalDocPrefix;
   entryDate?: string;
-  /** เดือนที่ใช้ภาษี (YYYY-MM) */
+  /** เดือนที่ใช้ภาษี (YYYY-MM) — "" = ยังไม่เลือกเดือนที่ใช้ (ไปกำหนดทีหลังได้) */
   taxMonth?: string;
   description?: string;
   contactName?: string;
@@ -1283,10 +1286,14 @@ export function CreateManualJournalDialog({
   const [entryDate, setEntryDate] = useState(
     () => initialDraft?.entryDate || todayIso(),
   );
-  const [taxMonth, setTaxMonth] = useState(
-    () =>
-      initialDraft?.taxMonth ||
-      (initialDraft?.entryDate || todayIso()).slice(0, 7),
+  const [taxMonth, setTaxMonth] = useState(() =>
+    initialDraft?.taxMonth && /^\d{4}-\d{2}$/.test(initialDraft.taxMonth)
+      ? initialDraft.taxMonth
+      : (initialDraft?.entryDate || todayIso()).slice(0, 7),
+  );
+  // ติ๊ก "ยังไม่เลือกเดือนที่ใช้ภาษี" — บันทึกเป็นค่าว่างแล้วค่อยมากำหนดงวดทีหลังได้
+  const [taxMonthUnset, setTaxMonthUnset] = useState(
+    () => initialDraft?.taxMonth === "",
   );
   const taxMonthOptions = (() => {
     const anchor = Number(entryDate.slice(0, 4)) || new Date().getFullYear();
@@ -1299,7 +1306,7 @@ export function CreateManualJournalDialog({
         options.push({ value, label: `งวด ${value} (พ.ศ. ${y + 543})` });
       }
     }
-    if (!values.has(taxMonth)) {
+    if (taxMonth && !values.has(taxMonth)) {
       options.unshift({
         value: taxMonth,
         label: `งวด ${taxMonth} (พ.ศ. ${(Number(taxMonth.slice(0, 4)) || anchor) + 543})`,
@@ -1394,9 +1401,12 @@ export function CreateManualJournalDialog({
     if (open && initialDraft) {
       setDocumentPrefix(initialDraft.documentPrefix || "JV");
       if (initialDraft.entryDate) setEntryDate(initialDraft.entryDate);
+      const draftTaxMonth = initialDraft.taxMonth ?? "";
+      setTaxMonthUnset(draftTaxMonth === "");
       setTaxMonth(
-        initialDraft.taxMonth ||
-          (initialDraft.entryDate || entryDate).slice(0, 7),
+        draftTaxMonth && /^\d{4}-\d{2}$/.test(draftTaxMonth)
+          ? draftTaxMonth
+          : (initialDraft.entryDate || entryDate).slice(0, 7),
       );
       setDescription(initialDraft.description || "");
       setContactName(initialDraft.contactName || "");
@@ -1644,7 +1654,7 @@ export function CreateManualJournalDialog({
           overrideVoucherId: initialDraft?.overrideVoucherId,
           documentNo: isOverride ? initialDraft?.editDocumentNo : undefined,
           entryDate,
-          taxMonth,
+          taxMonth: taxMonthUnset ? "" : taxMonth,
           journalType,
           documentPrefix,
           description: description.trim() || "รายการสมุดรายวัน",
@@ -1766,7 +1776,9 @@ export function CreateManualJournalDialog({
                     onSelect={(iso) => {
                       const prevDefault = entryDate.slice(0, 7);
                       setEntryDate(iso);
-                      if (taxMonth === prevDefault) setTaxMonth(iso.slice(0, 7));
+                      if (!taxMonthUnset && taxMonth === prevDefault) {
+                        setTaxMonth(iso.slice(0, 7));
+                      }
                       setDatePickerOpen(false);
                     }}
                   />
@@ -1778,14 +1790,21 @@ export function CreateManualJournalDialog({
                 เดือนที่ใช้ภาษี (งวด ภ.พ.30)
               </label>
               <Select
-                value={taxMonth}
-                onValueChange={(val) => setTaxMonth(val)}
+                value={taxMonthUnset ? "" : taxMonth}
+                onValueChange={(val) => {
+                  setTaxMonth(val);
+                  setTaxMonthUnset(false);
+                }}
+                disabled={taxMonthUnset}
               >
                 <SelectTrigger
                   aria-label="เลือกเดือนที่ใช้ภาษี"
-                  className="h-10 min-h-[40px] w-full rounded-[10px] border-input bg-card px-3 text-[13px] font-medium text-foreground shadow-xs"
+                  className={cn(
+                    "h-10 min-h-[40px] w-full rounded-[10px] border-input bg-card px-3 text-[13px] font-medium text-foreground shadow-xs",
+                    taxMonthUnset && "bg-muted/50 text-muted-foreground",
+                  )}
                 >
-                  <SelectValue placeholder="เลือกเดือนที่ใช้ภาษี" />
+                  <SelectValue placeholder="ยังไม่เลือกเดือนที่ใช้" />
                 </SelectTrigger>
                 <SelectContent position="popper">
                   {taxMonthOptions.map((opt) => (
@@ -1795,6 +1814,22 @@ export function CreateManualJournalDialog({
                   ))}
                 </SelectContent>
               </Select>
+              <label className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-1.5 text-[11.5px] font-medium text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={taxMonthUnset}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setTaxMonthUnset(true);
+                    } else {
+                      setTaxMonthUnset(false);
+                      if (!taxMonth) setTaxMonth(entryDate.slice(0, 7));
+                    }
+                  }}
+                  className="size-3.5 rounded accent-sky-600"
+                />
+                ยังไม่เลือกเดือนที่ใช้ (ไปกำหนดทีหลังได้)
+              </label>
             </div>
             <div>
               <label className="mb-1.5 block text-[12px] font-semibold text-foreground">

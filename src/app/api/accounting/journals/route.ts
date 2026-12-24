@@ -14,6 +14,13 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** undefined = ไม่ส่งมา (ใช้เดือนของวันที่เอกสาร), "" = ยังไม่เลือกเดือนที่ใช้ภาษี */
+function parseTaxMonth(raw: unknown): string | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return "";
+  return String(raw);
+}
+
 export async function POST(request: Request) {
   const auth = requireApiAuth(request);
   if (!auth.ok) return auth.response;
@@ -62,7 +69,7 @@ export async function POST(request: Request) {
               ? "SV"
               : "UV",
         entryDate: String(body.entryDate || ""),
-        taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
+        taxMonth: parseTaxMonth(body.taxMonth),
         contactName: String(body.contactName || ""),
         referenceNo: String(body.referenceNo || ""),
         description: String(body.description || ""),
@@ -87,7 +94,7 @@ export async function POST(request: Request) {
 
     const voucher = await createManualJournalEntry({
       entryDate: String(body.entryDate || ""),
-      taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
+      taxMonth: parseTaxMonth(body.taxMonth),
       journalType: (body.journalType as JournalBookType) || "JV",
       documentPrefix: validPrefix,
       contactName: String(body.contactName || ""),
@@ -157,7 +164,7 @@ export async function PUT(request: Request) {
       });
       voucher = await updateManualJournalEntry(id, {
         entryDate: String(body.entryDate || ""),
-        taxMonth: body.taxMonth ? String(body.taxMonth) : undefined,
+        taxMonth: parseTaxMonth(body.taxMonth),
         contactName: String(body.contactName || ""),
         referenceNo: String(body.referenceNo || ""),
         description: String(body.description || ""),
