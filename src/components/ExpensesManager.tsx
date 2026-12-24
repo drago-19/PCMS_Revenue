@@ -144,6 +144,7 @@ export function ExpensesManager({
   const router = useRouter();
   const recentExpenseKeys = useRecentKeys("expense");
   const recentMonthKeys = useRecentKeys("expense-month");
+  const recentCategoryKeys = useRecentKeys("category");
   const [, startTransition] = useTransition();
 
   const [data, setData] = useState<ExpensesOverviewData>(initialData);
@@ -382,6 +383,9 @@ export function ExpensesManager({
         throw new Error(json.error || "ไม่สามารถเพิ่มหมวดหมู่ได้");
       }
       toast.success(`เพิ่มหมวดหมู่ "${name}" สำเร็จ`);
+      if (json.category?.id) {
+        markRecent("category", `category-${json.category.id}`);
+      }
       await refreshData(selectedYear);
       router.refresh();
       return json.category || null;
@@ -465,6 +469,9 @@ export function ExpensesManager({
         throw new Error(json.error || "ไม่สามารถเพิ่มหมวดหมู่ได้");
       }
       toast.success(`เพิ่มหมวดหมู่ "${name}" สำเร็จ`);
+      if (json.category?.id) {
+        markRecent("category", `category-${json.category.id}`);
+      }
       setNewCategoryName("");
       setNewCategoryAccountCode("");
       setAddCategoryOpen(false);
@@ -502,6 +509,7 @@ export function ExpensesManager({
         throw new Error(json.error || "ไม่สามารถแก้ไขหมวดหมู่ได้");
       }
       toast.success(`แก้ไขหมวดหมู่ "${name}" สำเร็จ`);
+      markRecent("category", `category-${categoryToEdit.id}`);
       setEditCategoryOpen(false);
       setCategoryToEdit(null);
       await refreshData(selectedYear);
@@ -651,6 +659,9 @@ export function ExpensesManager({
       if (json.record?.id) {
         markRecent("expense", `expense-${json.record.id}`);
       }
+      if (values.useDate) {
+        markRecent("expense-month", `month-${values.useDate.slice(0, 7)}`);
+      }
       setAddRecordOpen(false);
       setEditingRecord(null);
       await refreshData(selectedYear);
@@ -728,6 +739,9 @@ export function ExpensesManager({
       );
       if (rec?.id) {
         markRecent("expense", `expense-${rec.id}`);
+      }
+      if (useDate) {
+        markRecent("expense-month", `month-${useDate.slice(0, 7)}`);
       }
       if (rec) {
         setVoucherRecord((prev) =>
@@ -1312,6 +1326,8 @@ export function ExpensesManager({
                                       amt > 0
                                         ? "border-rose-200/90"
                                         : "border-slate-200/90",
+                                      recentCategoryKeys.includes(`category-${cat.id}`) &&
+                                        RECENT_AURA_CLASS,
                                     )}
                                   >
                                     <div className="flex items-start justify-between gap-1.5">
@@ -1824,6 +1840,8 @@ export function ExpensesManager({
                                               amt > 0
                                                 ? "border-rose-200/90 hover:border-[#fe2c55]/60 hover:shadow-sm"
                                                 : "border-slate-200/90 hover:border-slate-300 hover:shadow-2xs",
+                                              recentCategoryKeys.includes(`category-${cat.id}`) &&
+                                                RECENT_AURA_CLASS,
                                             )}
                                           >
                                             <div className="flex items-start justify-between gap-1.5">
@@ -2043,7 +2061,11 @@ export function ExpensesManager({
                     {categories.map((cat, idx) => (
                       <div
                         key={cat.id}
-                        className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+                        className={cn(
+                          "rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground",
+                          recentCategoryKeys.includes(`category-${cat.id}`) &&
+                            RECENT_AURA_CLASS,
+                        )}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <span className="min-w-0 break-words text-[13px] font-bold">
@@ -2108,7 +2130,14 @@ export function ExpensesManager({
                   </TableHeader>
                   <TableBody>
                     {categories.map((cat, idx) => (
-                      <TableRow key={cat.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <TableRow
+                        key={cat.id}
+                        className={cn(
+                          "border-b border-slate-100 hover:bg-slate-50",
+                          recentCategoryKeys.includes(`category-${cat.id}`) &&
+                            RECENT_AURA_ROW_CLASS,
+                        )}
+                      >
                         <TableCell className="text-center font-mono text-slate-500">
                           {idx + 1}
                         </TableCell>

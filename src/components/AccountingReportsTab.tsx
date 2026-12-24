@@ -30,6 +30,11 @@ import {
   type JournalVoucher,
 } from "@/lib/accounting-types";
 import { formatBaht, formatThaiDate } from "@/lib/format";
+import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
 import { cn } from "@/lib/utils";
 
 export type ReportSubTab =
@@ -108,6 +113,7 @@ export function AccountingReportsTab({
   const [includeDrafts, setIncludeDrafts] = useState(true);
   const [movementPage, setMovementPage] = useState(1);
   const [printAllMovements, setPrintAllMovements] = useState(false);
+  const recentJournalKeys = useRecentKeys("journal");
 
   // รายการเคลื่อนไหว/ปิดงบ และการคำนวณใหม่ตอนเอาร่างออกต้องใช้ journals — แท็บอื่นไม่ต้องดึง
   const needsJournals =
@@ -1234,7 +1240,11 @@ export function AccountingReportsTab({
                       onSelectVoucher?.(row.voucher);
                     }
                   }}
-                  className="min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/40 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50"
+                  className={cn(
+                    "min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/40 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50",
+                    recentJournalKeys.includes(row.voucher.id) &&
+                      RECENT_AURA_CLASS,
+                  )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1354,7 +1364,11 @@ export function AccountingReportsTab({
                     <tr
                       key={row.key}
                       onClick={() => onSelectVoucher?.(row.voucher)}
-                      className="cursor-pointer transition-colors hover:bg-sky-50/40"
+                      className={cn(
+                        "cursor-pointer transition-colors hover:bg-sky-50/40",
+                        recentJournalKeys.includes(row.voucher.id) &&
+                          RECENT_AURA_ROW_CLASS,
+                      )}
                     >
                       <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-foreground">
                         {formatThaiDate(row.entryDate)}
@@ -1769,7 +1783,10 @@ export function AccountingReportsTab({
                           onSelectVoucher?.(v);
                         }
                       }}
-                      className="min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/40 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50"
+                      className={cn(
+                        "min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground transition-colors hover:bg-sky-50/40 focus-visible:ring-[3px] focus-visible:ring-ring/30 active:bg-muted/50",
+                        recentJournalKeys.includes(v.id) && RECENT_AURA_CLASS,
+                      )}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -1836,7 +1853,11 @@ export function AccountingReportsTab({
                       <tr
                         key={v.id}
                         onClick={() => onSelectVoucher?.(v)}
-                        className="cursor-pointer transition-colors hover:bg-sky-50/40"
+                        className={cn(
+                          "cursor-pointer transition-colors hover:bg-sky-50/40",
+                          recentJournalKeys.includes(v.id) &&
+                            RECENT_AURA_ROW_CLASS,
+                        )}
                       >
                         <td className="whitespace-nowrap px-4 py-2.5 font-mono">
                           {formatThaiDate(v.entryDate)}

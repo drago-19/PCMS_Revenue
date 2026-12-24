@@ -12,6 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ExpenseRecord, ExpenseUseDateMonthSummary } from "@/lib/expenses";
 import { formatTHB, formatThaiMonthYearShort } from "@/lib/format";
+import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
 import { cn } from "@/lib/utils";
 
 const THAI_MONTHS_SHORT = [
@@ -65,6 +70,8 @@ export function ExpenseUseDateCalendarTab({
   onPrintVoucher,
   onCreateNew,
 }: ExpenseUseDateCalendarTabProps) {
+  const recentExpenseKeys = useRecentKeys("expense");
+  const recentMonthKeys = useRecentKeys("expense-month");
   const selectedYear = selectedMonth.slice(0, 4);
   const selectedMm = selectedMonth.slice(5, 7);
   const selectedMonthIdx = Number(selectedMm) - 1;
@@ -181,6 +188,7 @@ export function ExpenseUseDateCalendarTab({
                     : count > 0
                       ? "border-slate-200 bg-white text-slate-800 hover:border-[#fe2c55]/60 hover:bg-rose-50/40"
                       : "border-slate-200 bg-slate-50/60 text-slate-500 hover:bg-slate-50",
+                  recentMonthKeys.includes(`month-${ym}`) && RECENT_AURA_CLASS,
                 )}
               >
                 <span className="text-xs font-bold">{label}</span>
@@ -237,10 +245,16 @@ export function ExpenseUseDateCalendarTab({
           </div>
         ) : (
           <ul className="divide-y divide-slate-200">
-            {bills.map((rec) => (
+            {bills.map((rec) => {
+              const isRecent = recentExpenseKeys.includes(`expense-${rec.id}`);
+              return (
               <li
                 key={rec.id}
-                className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                className={cn(
+                  "flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between",
+                  isRecent && "rounded-lg",
+                  isRecent && RECENT_AURA_ROW_CLASS,
+                )}
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -286,7 +300,8 @@ export function ExpenseUseDateCalendarTab({
                   </Button>
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </Card>

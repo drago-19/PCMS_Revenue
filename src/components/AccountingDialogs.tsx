@@ -68,6 +68,11 @@ import {
 import type { SellerInfo } from "@/lib/seller";
 import { cn } from "@/lib/utils";
 import { readRecentValues, rememberRecentValue } from "@/lib/recent-values";
+import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
 
 function todayIso(): string {
   const d = new Date();
@@ -413,6 +418,7 @@ export function AccountLedgerDetailDialog({
   /** true ระหว่างดึงรายการเดินบัญชีจาก API เมื่อเปิดดูรายละเอียดบัญชี */
   movementsLoading?: boolean;
 }) {
+  const recentJournalKeys = useRecentKeys("journal");
   if (!account) return null;
 
   const meta = ACCOUNT_TYPE_META[account.accountType];
@@ -548,7 +554,11 @@ export function AccountLedgerDetailDialog({
                   return (
                     <div
                       key={`${m.voucherId}-${idx}`}
-                      className="rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground"
+                      className={cn(
+                        "rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground",
+                        recentJournalKeys.includes(m.voucherId) &&
+                          RECENT_AURA_CLASS,
+                      )}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -641,7 +651,11 @@ export function AccountLedgerDetailDialog({
                     return (
                       <tr
                         key={`${m.voucherId}-${idx}`}
-                        className="transition-colors hover:bg-muted/40"
+                        className={cn(
+                          "transition-colors hover:bg-muted/40",
+                          recentJournalKeys.includes(m.voucherId) &&
+                            RECENT_AURA_ROW_CLASS,
+                        )}
                       >
                         <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-muted-foreground">
                           {formatThaiDate(m.entryDate)}

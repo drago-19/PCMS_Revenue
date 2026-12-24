@@ -8,6 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ExpenseRecord } from "@/lib/expenses";
 import { formatTHB } from "@/lib/format";
+import {
+  RECENT_AURA_ROW_CLASS,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
+import { cn } from "@/lib/utils";
 
 function formatThaiDateDMY(isoDate: string): string {
   const parts = isoDate.split("-");
@@ -28,6 +33,7 @@ export function ExpenseUseDateTab({
   onAssignUseDate,
   onCreateNew,
 }: ExpenseUseDateTabProps) {
+  const recentExpenseKeys = useRecentKeys("expense");
   return (
     <div className="flex flex-col gap-3">
       <Card className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
@@ -66,10 +72,15 @@ export function ExpenseUseDateTab({
           <div className="divide-y divide-slate-200">
             {records.map((rec) => {
               const busy = savingId === rec.id;
+              const isRecent = recentExpenseKeys.includes(`expense-${rec.id}`);
               return (
                 <div
                   key={rec.id}
-                  className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className={cn(
+                    "flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between",
+                    isRecent && "rounded-lg",
+                    isRecent && RECENT_AURA_ROW_CLASS,
+                  )}
                 >
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">

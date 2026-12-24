@@ -71,3 +71,49 @@ test("recent-values: journal contact input is wired to persisted suggestions", (
   );
   assert.match(payload, /voucher\.sourceType !== "manual"/);
 });
+
+test("recent-highlight: aura is wired to remaining accounting sub-views", () => {
+  const read = (file: string) =>
+    fs.readFileSync(path.resolve(process.cwd(), file), "utf8");
+
+  const vatTab = read("src/components/AccountingVatTab.tsx");
+  assert.match(vatTab, /useRecentKeys\("expense"\)/);
+  assert.match(vatTab, /recentExpenseKeys\.includes\(`expense-\$\{rec\.id\}`\)/);
+  assert.match(
+    vatTab,
+    /row\.voucher[\s\S]*recentJournalKeys\.includes\(row\.voucher\.id\)[\s\S]*recentExpenseKeys\.includes\(/,
+  );
+
+  const calendar = read("src/components/ExpenseUseDateCalendarTab.tsx");
+  assert.match(calendar, /useRecentKeys\("expense-month"\)/);
+  assert.match(calendar, /recentMonthKeys\.includes\(`month-\$\{ym\}`\)/);
+  assert.match(
+    calendar,
+    /recentExpenseKeys\.includes\(`expense-\$\{rec\.id\}`\)/,
+  );
+
+  const expenses = read("src/components/ExpensesManager.tsx");
+  assert.match(expenses, /useRecentKeys\("category"\)/);
+  assert.match(expenses, /markRecent\("category", `category-\$\{/);
+  assert.match(
+    expenses,
+    /markRecent\("expense-month", `month-\$\{useDate\.slice\(0, 7\)\}`\)/,
+  );
+  assert.match(
+    expenses,
+    /recentCategoryKeys\.includes\(`category-\$\{cat\.id\}`\)/,
+  );
+
+  const dialogs = read("src/components/AccountingDialogs.tsx");
+  assert.match(dialogs, /useRecentKeys\("journal"\)/);
+  assert.match(dialogs, /recentJournalKeys\.includes\(m\.voucherId\)/);
+
+  const useDateTab = read("src/components/ExpenseUseDateTab.tsx");
+  assert.match(useDateTab, /useRecentKeys\("expense"\)/);
+  assert.match(useDateTab, /recentExpenseKeys\.includes\(`expense-\$\{rec\.id\}`\)/);
+
+  const reports = read("src/components/AccountingReportsTab.tsx");
+  assert.match(reports, /useRecentKeys\("journal"\)/);
+  assert.match(reports, /recentJournalKeys\.includes\(row\.voucher\.id\)/);
+  assert.match(reports, /recentJournalKeys\.includes\(v\.id\)/);
+});
