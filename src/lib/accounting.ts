@@ -772,6 +772,54 @@ export async function updateManualJournalEntry(
       ? "JV"
       : normalizeJournalType(rawPrefix)
     : undefined;
+
+  // เปลี่ยนประเภทเลขเอกสาร (JV→UV ฯลฯ) ต้องเปลี่ยน prefix ของ document_no ตามด้วย
+  let newDocumentNo: string | undefined;
+  if (
+    rawPrefix &&
+    (rawPrefix === "JV" ||
+      rawPrefix === "OP" ||
+      rawPrefix === "UV" ||
+      rawPrefix === "SV" ||
+      rawPrefix === "PV" ||
+      rawPrefix === "RV")
+  ) {
+    const current = await queryOne<{ document_no: string }>(
+      `SELECT document_no FROM journal_entries WHERE id = $1`,
+      [id],
+      db,
+    );
+    const oldPrefixMatch = current
+      ? /^(JV|OP|UV|SV|PV|RV)/.exec(current.document_no)
+      : null;
+    const oldPrefix = oldPrefixMatch ? oldPrefixMatch[1] : "";
+    if (current && oldPrefix !== rawPrefix) {
+      const oldSeq = /(\d{4})$/.exec(current.document_no)?.[1] ?? "";
+      const dateCompact = input.entryDate.replace(/-/g, "");
+      const candidate = `${rawPrefix}${dateCompact}${oldSeq || "0001"}`;
+      const taken = await queryOne<{ id: number }>(
+        `SELECT id FROM journal_entries WHERE document_no = $1 AND id <> $2 LIMIT 1`,
+        [candidate, id],
+        db,
+      );
+      if (!taken) {
+        newDocumentNo = candidate;
+      } else {
+        const nextRow = await queryOne<{ next_seq: number }>(
+          `SELECT COALESCE(MAX(CAST(SUBSTRING(document_no FROM 11 FOR 4) AS integer)), 0) + 1 AS next_seq
+           FROM journal_entries
+           WHERE document_no LIKE $1
+             AND SUBSTRING(document_no FROM 11 FOR 4) ~ '^[0-9]{4}$'`,
+          [`${rawPrefix}${dateCompact}%`],
+          db,
+        );
+        newDocumentNo = `${rawPrefix}${dateCompact}${String(
+          Number(nextRow?.next_seq || 1),
+        ).padStart(4, "0")}`;
+      }
+    }
+  }
+
   const description =
     String(input.description || "").trim().slice(0, 240) || "สมุดรายวันทั่วไป";
   const contactName = String(input.contactName || "").trim().slice(0, 160);
@@ -792,6 +840,7 @@ export async function updateManualJournalEntry(
          status = COALESCE($9, status),
          lines_json = $10::jsonb,
          journal_type = COALESCE($12, journal_type),
+         document_no = COALESCE($13, document_no),
          updated_at = now()
      WHERE id = $11
      RETURNING *`,
@@ -808,6 +857,7 @@ export async function updateManualJournalEntry(
       JSON.stringify(cleanedLines),
       id,
       journalType ?? null,
+      newDocumentNo ?? null,
     ],
     db,
   );
@@ -1699,6 +1749,16 @@ export async function getJournalVoucherById(
   period = "all",
   db?: Queryable,
 ): Promise<JournalVoucher | null> {
+  // ใบสำคัญมือ: ดึงแถวเดียวจาก journal_entries ตรง ๆ (ไม่ต้องคำนวณ overview ทั้งชุด)
+  const manualMatch = /^manual-(\d+)$/.exec(id);
+  if (manualMatch) {
+    const row = await queryOne<Record<string, unknown>>(
+      `SELECT * FROM journal_entries WHERE id = $1`,
+      [Number(manualMatch[1])],
+      db,
+    );
+    if (row) return mapManualJournalRow(row);
+  }
   const overview = await getAccountingOverview(period || "all", db);
   return overview.journals.find((voucher) => voucher.id === id) ?? null;
 }

@@ -22,6 +22,27 @@ function parseTaxMonth(raw: unknown): string | undefined {
   return String(raw);
 }
 
+/** ประเภทเลขเอกสารที่แก้ไขได้ — ค่าอื่นที่ไม่รู้จักถือว่าไม่ส่งมา (คงประเภทเดิม) */
+function parseJournalType(raw: unknown): JournalBookType | undefined {
+  return raw === "JV" || raw === "UV" || raw === "SV" || raw === "PV" || raw === "RV"
+    ? raw
+    : undefined;
+}
+
+/** prefix เลขที่เอกสารที่แก้ไขได้ (OP = ใบสำคัญเปิดบัญชี) */
+function parseDocumentPrefix(
+  raw: unknown,
+): "JV" | "OP" | "UV" | "SV" | "PV" | "RV" | undefined {
+  return raw === "JV" ||
+    raw === "OP" ||
+    raw === "UV" ||
+    raw === "SV" ||
+    raw === "PV" ||
+    raw === "RV"
+    ? raw
+    : undefined;
+}
+
 export async function GET(request: Request) {
   const auth = requireApiAuth(request);
   if (!auth.ok) return auth.response;
@@ -216,6 +237,8 @@ export async function PUT(request: Request) {
         description: String(body.description || ""),
         remarks: String(body.remarks || ""),
         status: body.status ? (String(body.status) as JournalEntryStatus) : undefined,
+        journalType: parseJournalType(body.journalType),
+        documentPrefix: parseDocumentPrefix(body.documentPrefix),
         lines,
       });
     } else {

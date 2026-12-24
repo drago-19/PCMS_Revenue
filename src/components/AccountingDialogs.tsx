@@ -1280,7 +1280,7 @@ export function CreateManualJournalDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   accounts: GeneralLedgerAccountRow[];
-  onCreated: () => void;
+  onCreated: (voucher?: JournalVoucher) => void;
   initialDraft?: InitialJournalDraft | null;
   contactSuggestions?: string[];
   descriptionSuggestions?: string[];
@@ -1685,7 +1685,7 @@ export function CreateManualJournalDialog({
       rememberRecentValue(CONTACT_HISTORY_KEY, contactName);
       rememberRecentValue(DESCRIPTION_HISTORY_KEY, description);
       onOpenChange(false);
-      onCreated();
+      onCreated(data.voucher);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
     } finally {
@@ -2275,7 +2275,7 @@ export function ManageChartOfAccountDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
+  onSaved: (accountCode?: string) => void;
   accounts?: GeneralLedgerAccountRow[];
   initialAccount?: GeneralLedgerAccountRow | null;
 }) {
@@ -2379,7 +2379,7 @@ export function ManageChartOfAccountDialog({
       setAccountName("");
       setDescription("");
       onOpenChange(false);
-      onSaved();
+      onSaved(accountCode.trim());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
     } finally {

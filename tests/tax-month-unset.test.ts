@@ -72,9 +72,19 @@ test("tax-month-unset: VAT month filter offers an ยังไม่เลือ
     vatTab,
     /<SelectItem value=\{UNSET_MONTH_FILTER\}>\s*ยังไม่เลือกเดือน \(/,
   );
-  assert.match(vatTab, /return inputVatRows\.filter\(\(r\) => !r\.yearMonth\);/);
-  assert.match(vatTab, /return outputVatRows\.filter\(\(r\) => !r\.yearMonth\);/);
+  assert.match(vatTab, /inputVatRows\.filter\(\(r\) => !r\.yearMonth\)/);
+  assert.match(vatTab, /outputVatRows\.filter\(\(r\) => !r\.yearMonth\)/);
   assert.match(vatTab, /unsetVatRowCount/);
+});
+
+test("journal edit: PUT forwards journalType so the document type change is saved", () => {
+  const route = fs.readFileSync(
+    path.resolve(process.cwd(), "src/app/api/accounting/journals/route.ts"),
+    "utf8",
+  );
+  assert.match(route, /function parseJournalType\(raw: unknown\)/);
+  assert.match(route, /journalType: parseJournalType\(body\.journalType\)/);
+  assert.match(route, /documentPrefix: parseDocumentPrefix\(body\.documentPrefix\)/);
 });
 
 test("tax-month-unset: manual journal saves empty tax month, shows in period range, and can be assigned later", async (t) => {

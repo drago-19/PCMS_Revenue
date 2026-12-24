@@ -61,6 +61,11 @@ import type {
 } from "@/lib/expenses";
 import { formatTHB, formatThaiMonthYearShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
 
 function formatThaiDateDMY(isoDate: string): string {
   const parts = isoDate.split("-");
@@ -116,6 +121,7 @@ export function ExpenseLedgerTab({
   deletingRecordId,
   updatingStatusId,
 }: ExpenseLedgerTabProps) {
+  const recentExpenseKeys = useRecentKeys("expense");
   const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
   const [monthFilter, setMonthFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -695,6 +701,8 @@ export function ExpenseLedgerTab({
                   className={cn(
                     "min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground active:bg-muted/50",
                     isVoid && "opacity-60",
+                    recentExpenseKeys.includes(`expense-${rec.id}`) &&
+                      RECENT_AURA_CLASS,
                   )}
                 >
                   {/* Header: document no + net amount */}
@@ -1230,6 +1238,8 @@ export function ExpenseLedgerTab({
                       isVoid
                         ? "bg-slate-50/70 opacity-60"
                         : "bg-white hover:bg-slate-50/80",
+                      recentExpenseKeys.includes(`expense-${rec.id}`) &&
+                        RECENT_AURA_ROW_CLASS,
                     )}
                   >
                     {/* Col 1: Receipt Thumbnail */}

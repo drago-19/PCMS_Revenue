@@ -61,6 +61,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { JournalVouchersPage } from "@/lib/accounting";
+import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  markRecent,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
 import type { JournalFormOptions } from "@/lib/accounting-payload";
 import type {
   InputVatVoucher,
@@ -685,16 +691,20 @@ export function AccountingManager({
 }) {
   const [initialData, setInitialData] = useState(initialDataProp);
   const [journalsLoaded, setJournalsLoaded] = useState(initialJournalsIncluded);
-  useEffect(() => {
-    setInitialData(initialDataProp);
-    setJournalsLoaded(initialJournalsIncluded);
-  }, [initialDataProp, initialJournalsIncluded]);
   const [vatData, setVatData] = useState<VatTabPayload | null>(
     initialVatData ?? null,
   );
   const [vatDataError, setVatDataError] = useState<string | null>(null);
   const [vatDataLoading, setVatDataLoading] = useState(false);
   const vatRequestSeq = useRef(0);
+  // เมื่อ props ใหม่มาถึง (router.refresh/push) ต้องล้างแคชแท็บภาษีเก่า
+  // ไม่งั้นสร้าง/แก้ใบสำคัญจากแท็บอื่นแล้วกลับมาแท็บภาษีจะเห็นข้อมูลชุดเดิม
+  useEffect(() => {
+    setInitialData(initialDataProp);
+    setJournalsLoaded(initialJournalsIncluded);
+    setVatData(null);
+    setVatDataError(null);
+  }, [initialDataProp, initialJournalsIncluded]);
   useEffect(() => {
     if (initialVatData) {
       setVatData(initialVatData);
@@ -755,6 +765,9 @@ export function AccountingManager({
     initialJournalPage,
   );
   const [journalListLoading, setJournalListLoading] = useState(false);
+  const [journalReloadTick, setJournalReloadTick] = useState(0);
+  const recentJournalKeys = useRecentKeys("journal");
+  const recentAccountKeys = useRecentKeys("account");
   const [journalStatusEditingId, setJournalStatusEditingId] = useState<
     string | null
   >(null);
@@ -865,24 +878,25 @@ export function AccountingManager({
   );
 
   async function openVoucherById(voucherId: string): Promise<void> {
-    let journals = initialData.journals;
-    if (!journalsLoaded) {
-      try {
-        const data = await fetchFullOverview(selectedPeriod);
-        if (data) {
-          setInitialData(data);
-          setJournalsLoaded(true);
-          journals = data.journals;
-        }
-      } catch (err) {
-        toast.error(
-          err instanceof Error ? err.message : "โหลดข้อมูลบัญชีไม่สำเร็จ",
-        );
-        return;
+    try {
+      const sp = new URLSearchParams({
+        id: voucherId,
+        period: selectedPeriod || "all",
+      });
+      const res = await fetch(`/api/accounting/voucher?${sp.toString()}`);
+      const json = (await res.json()) as {
+        voucher?: JournalVoucher;
+        error?: string;
+      };
+      if (!res.ok || !json.voucher) {
+        throw new Error(json.error || "ไม่พบใบสำคัญนี้");
       }
+      setSelectedVoucher(json.voucher);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "ไม่สามารถเปิดใบสำคัญได้",
+      );
     }
-    const found = journals.find((j) => j.id === voucherId);
-    if (found) setSelectedVoucher(found);
   }
 
   const handleOpenEditAccount = (acc: GeneralLedgerAccountRow) => {
@@ -955,16 +969,22 @@ export function AccountingManager({
       return;
     }
     if (activeTab === "reports") {
+      setVatData(null);
+      setVatDataError(null);
       void loadFullOverview(selectedPeriod);
       return;
     }
     if (activeTab === "journals") {
+      setVatData(null);
+      setVatDataError(null);
+      setJournalReloadTick((tick) => tick + 1);
       startTransition(() => {
-        void loadJournalList();
         void loadShellOnly(selectedPeriod);
       });
       return;
     }
+    setVatData(null);
+    setVatDataError(null);
     startTransition(() => {
       router.refresh();
     });
@@ -1215,6 +1235,7 @@ export function AccountingManager({
     journalSortDir,
     journalPage,
     journalPageSize,
+    journalReloadTick,
   ]);
 
   useEffect(() => {
@@ -1346,6 +1367,11 @@ export function AccountingManager({
     );
   };
 
+  const handleJournalSaved = (voucher?: JournalVoucher) => {
+    if (voucher?.id) markRecent("journal", voucher.id);
+    refreshData();
+  };
+
   const handleDeleteManualJournal = async (dbId: number, docNo: string) => {
     try {
       const res = await fetch(`/api/accounting/journals?id=${dbId}`, {
@@ -1386,6 +1412,7 @@ export function AccountingManager({
       if (selectedVoucher && selectedVoucher.dbId === dbId) {
         setSelectedVoucher({ ...selectedVoucher, status: nextStatus });
       }
+      markRecent("journal", `manual-${dbId}`);
       refreshData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
@@ -2127,6 +2154,8 @@ export function AccountingManager({
                       className={cn(
                         "cursor-pointer transition-colors hover:bg-sky-50/50",
                         isChecked && "bg-sky-50/40",
+                        recentAccountKeys.includes(acc.accountCode) &&
+                          RECENT_AURA_ROW_CLASS,
                       )}
                     >
                       <td
@@ -2256,6 +2285,8 @@ export function AccountingManager({
                   className={cn(
                     "min-h-11 cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] transition-colors active:bg-muted/50",
                     isChecked && "border-sky-300 bg-sky-50/40",
+                    recentAccountKeys.includes(acc.accountCode) &&
+                      RECENT_AURA_CLASS,
                   )}
                 >
                   <div className="flex items-start gap-2">
@@ -2600,6 +2631,8 @@ export function AccountingManager({
                           className={cn(
                             "cursor-pointer transition-colors hover:bg-sky-50/50",
                             isChecked && "bg-sky-50/40",
+                            recentJournalKeys.includes(voucher.id) &&
+                              RECENT_AURA_ROW_CLASS,
                           )}
                         >
                           <td
@@ -2811,6 +2844,8 @@ export function AccountingManager({
                       className={cn(
                         "flex cursor-pointer flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-2xs transition-colors",
                         isChecked && "border-sky-300 bg-sky-50/40",
+                        recentJournalKeys.includes(voucher.id) &&
+                          RECENT_AURA_CLASS,
                       )}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -3147,7 +3182,7 @@ export function AccountingManager({
           open={createJvOpen}
           onOpenChange={setCreateJvOpen}
           accounts={initialData.accounts}
-          onCreated={refreshData}
+          onCreated={handleJournalSaved}
           initialDraft={initialJvDraft}
           contactSuggestions={journalContactSuggestions}
           descriptionSuggestions={journalDescriptionSuggestions}
@@ -3159,7 +3194,10 @@ export function AccountingManager({
         <ManageChartOfAccountDialog
           open={manageCoaOpen}
           onOpenChange={setManageCoaOpen}
-          onSaved={refreshData}
+          onSaved={(accountCode) => {
+            if (accountCode) markRecent("account", accountCode);
+            refreshData();
+          }}
           accounts={initialData.accounts}
           initialAccount={editingCoaAccount}
         />

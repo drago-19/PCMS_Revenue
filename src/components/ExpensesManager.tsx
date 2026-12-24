@@ -91,6 +91,12 @@ import type {
 } from "@/lib/expenses";
 import { formatTHB, formatThaiMonthYearShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  markRecent,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
 
 function formatThaiYearMonth(ym: string): string {
   return formatThaiMonthYearShort(ym);
@@ -136,6 +142,8 @@ export function ExpensesManager({
   const isCreditNote = recordKind === "credit_note";
   const docLabel = isCreditNote ? "ใบลดหนี้" : "บิลค่าใช้จ่าย";
   const router = useRouter();
+  const recentExpenseKeys = useRecentKeys("expense");
+  const recentMonthKeys = useRecentKeys("expense-month");
   const [, startTransition] = useTransition();
 
   const [data, setData] = useState<ExpensesOverviewData>(initialData);
@@ -558,6 +566,7 @@ export function ExpensesManager({
       toast.success(
         `บันทึกยอด ${editingCell.category.name} (${formatThaiMonthYearShort(editingCell.yearMonth)}) สำเร็จ`,
       );
+      markRecent("expense-month", `month-${editingCell.yearMonth}`);
       setCellEditOpen(false);
       setEditingCell(null);
       await refreshData(selectedYear);
@@ -639,6 +648,9 @@ export function ExpensesManager({
           ? `แก้ไขเอกสาร ${json.record?.documentNo || ""} สำเร็จ`
           : `สร้างเอกสาร ${json.record?.documentNo || ""} สำเร็จ`,
       );
+      if (json.record?.id) {
+        markRecent("expense", `expense-${json.record.id}`);
+      }
       setAddRecordOpen(false);
       setEditingRecord(null);
       await refreshData(selectedYear);
@@ -680,6 +692,9 @@ export function ExpensesManager({
       toast.success(
         `อัปเดตสถานะ ${json.record?.documentNo || ""} เป็น "${statusLabel}"`,
       );
+      if (json.record?.id) {
+        markRecent("expense", `expense-${json.record.id}`);
+      }
       await refreshData(selectedYear);
       router.refresh();
     } catch (err) {
@@ -711,6 +726,9 @@ export function ExpensesManager({
           ? `กำหนดเดือนที่ใช้ ${rec?.documentNo || ""} เป็น ${formatThaiMonthYearShort(useDate)} สำเร็จ`
           : `ล้างเดือนที่ใช้ ${rec?.documentNo || ""} แล้ว`,
       );
+      if (rec?.id) {
+        markRecent("expense", `expense-${rec.id}`);
+      }
       if (rec) {
         setVoucherRecord((prev) =>
           prev && prev.id === rec.id ? rec : prev,
@@ -798,6 +816,7 @@ export function ExpensesManager({
   const categories = data.categories;
   const rows = data.rows;
   const records = data.records ?? [];
+  const orderedSheetRecords = sheetRecords;
   const stats = data.totalStats;
   const availableMonths = Array.from(
     new Set([
@@ -1047,6 +1066,8 @@ export function ExpensesManager({
                       className={cn(
                         "rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground",
                         isExpanded && "border-rose-200",
+                        recentMonthKeys.includes(`month-${row.yearMonth}`) &&
+                          RECENT_AURA_CLASS,
                       )}
                     >
                       <button
@@ -1603,6 +1624,8 @@ export function ExpensesManager({
                               isExpanded
                                 ? "bg-rose-50/25 border-rose-200/60"
                                 : "bg-white hover:bg-slate-50/80 border-slate-200/80",
+                              recentMonthKeys.includes(`month-${row.yearMonth}`) &&
+                                RECENT_AURA_ROW_CLASS,
                             )}
                             onClick={() => toggleMonthExpand(row.yearMonth)}
                           >
@@ -2565,10 +2588,14 @@ export function ExpensesManager({
               </div>
             ) : (
               <div className="flex flex-col gap-2 overflow-y-auto max-h-[calc(100dvh-200px)]">
-                {sheetRecords.map((rec) => (
+                {orderedSheetRecords.map((rec) => (
                   <div
                     key={rec.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-2xs"
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-2xs",
+                      recentExpenseKeys.includes(`expense-${rec.id}`) &&
+                        RECENT_AURA_CLASS,
+                    )}
                   >
                     <div className="flex flex-col gap-0.5">
                       <div className="flex items-center gap-2">

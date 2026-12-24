@@ -41,6 +41,11 @@ import type {
 } from "@/lib/accounting-types";
 import type { ExpenseRecord, ExpensesOverviewData } from "@/lib/expense-math";
 import {
+  RECENT_AURA_CLASS,
+  RECENT_AURA_ROW_CLASS,
+  useRecentKeys,
+} from "@/lib/recent-highlight";
+import {
   buildInputVatRows,
   inputVatSourceLabel,
   type InputVatRow,
@@ -186,6 +191,7 @@ export function AccountingVatTab({
   }, [controlledSubView]);
   const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>("all");
   const [inputVatPage, setInputVatPage] = useState(1);
+  const recentJournalKeys = useRecentKeys("journal");
   const [inputDocStatusFilter, setInputDocStatusFilter] = useState<
     "all" | "ready" | "missing_tax_info" | "no_vat"
   >("all");
@@ -1132,7 +1138,10 @@ export function AccountingVatTab({
               <div
                 key={row.id}
                 onClick={() => setOutputDetail(row)}
-                className="cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground active:bg-muted/50"
+                className={cn(
+                  "cursor-pointer rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground active:bg-muted/50",
+                  recentJournalKeys.includes(row.id) && RECENT_AURA_CLASS,
+                )}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -1217,7 +1226,10 @@ export function AccountingVatTab({
                   <tr
                     key={row.id}
                     onClick={() => setOutputDetail(row)}
-                    className="cursor-pointer hover:bg-sky-50/40"
+                    className={cn(
+                      "cursor-pointer hover:bg-sky-50/40",
+                      recentJournalKeys.includes(row.id) && RECENT_AURA_ROW_CLASS,
+                    )}
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-bold">
                       {vatYearMonthLabel(row.yearMonth)}
@@ -1322,6 +1334,8 @@ export function AccountingVatTab({
                     className={cn(
                       "rounded-xl border border-border bg-card p-3 text-[12.5px] text-foreground",
                       handleOpen && "cursor-pointer active:bg-muted/50",
+                      recentJournalKeys.includes(row.voucher?.id ?? row.id) &&
+                        RECENT_AURA_CLASS,
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1436,6 +1450,8 @@ export function AccountingVatTab({
                         className={cn(
                           "hover:bg-sky-50/40",
                           handleOpen && "cursor-pointer",
+                          recentJournalKeys.includes(row.voucher?.id ?? row.id) &&
+                            RECENT_AURA_ROW_CLASS,
                         )}
                       >
                         <td className="whitespace-nowrap px-4 py-3 font-mono">
