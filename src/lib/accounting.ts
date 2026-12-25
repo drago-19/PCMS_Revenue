@@ -561,18 +561,19 @@ export async function createManualJournalEntry(
   const status = normalizeJournalStatus(input.status || "approved");
 
   const runInsert = async (targetDb: Queryable) => {
+    // รันเลขจาก prefix ของ document_no ทั้งหมด ไม่กรองด้วย entry_date:
+    // ใบสำคัญที่เคยเปลี่ยนวันที่เอกสารจะยังถือเลขที่มีวันที่เดิมอยู่ ถ้ากรองตาม entry_date จะนับข้ามใบนั้นและออกเลขซ้ำ
     const seqRow = await queryOne<{ max_seq: number }>(
       `SELECT COALESCE(MAX(
          CASE
-           WHEN document_no LIKE $1 AND LENGTH(document_no) >= 14
-                AND SUBSTRING(document_no FROM 11 FOR 4) ~ '^[0-9]+$'
+           WHEN SUBSTRING(document_no FROM 11 FOR 4) ~ '^[0-9]{4}$'
            THEN SUBSTRING(document_no FROM 11 FOR 4)::int
            ELSE 0
          END
        ), 0) AS max_seq
        FROM journal_entries
-       WHERE entry_date = $2`,
-      [`${docPrefix}%`, input.entryDate],
+       WHERE document_no LIKE $1`,
+      [`${docPrefix}%`],
       targetDb,
     );
     const nextSeq = Number(seqRow?.max_seq || 0) + 1;
