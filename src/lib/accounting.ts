@@ -156,6 +156,7 @@ export async function ensureDefaultChartOfAccounts(
     orders.push(item.sortOrder);
   }
 
+  // seeding เพิ่มเฉพาะบัญชีมาตรฐานที่ยังไม่มี — ห้ามเขียนทับชื่อ/คำอธิบาย/กลุ่มที่ผู้ใช้แก้ไว้ ไม่งั้นแก้แล้วเด้งกลับทุกครั้งที่โหลดรายการ
   await query(
     `INSERT INTO chart_of_accounts (
        account_code, account_name, description, account_type,
@@ -168,12 +169,7 @@ export async function ensureDefaultChartOfAccounts(
        $1::text[], $2::text[], $3::text[], $4::text[],
        $5::text[], $6::text[], $7::text[], $8::int[]
      ) AS u(code, name, descr, atype, pgroup, sgroup, nbal, sorder)
-     ON CONFLICT (account_code) DO UPDATE
-     SET account_name = EXCLUDED.account_name,
-         description = EXCLUDED.description,
-         primary_group = EXCLUDED.primary_group,
-         secondary_group = EXCLUDED.secondary_group
-     WHERE chart_of_accounts.is_system = TRUE`,
+     ON CONFLICT (account_code) DO NOTHING`,
     [
       codes,
       names,
@@ -378,6 +374,43 @@ export async function updateChartOfAccount(
     input.normalBalance,
     accountType,
   );
+
+  const current = await queryOne<Record<string, unknown>>(
+    `SELECT account_code, is_system FROM chart_of_accounts WHERE id = $1`,
+    [id],
+    db,
+  );
+  if (!current) return null;
+
+  // เปลี่ยนรหัสไม่ได้ถ้ารหัสเดิมยังถูกอ้างอิงอยู่: บัญชีระบบจะถูก seeding สร้างรหัสเดิมกลับมา
+  // และบัญชีที่ผูกกับหมวดหมู่รายจ่ายจะถูก sync สร้างรหัสเดิมกลับมาเช่นกัน — แก้ได้แค่ชื่อ/คำอธิบาย/กลุ่ม
+  const currentCode = String(current.account_code || "");
+  if (code !== currentCode) {
+    if (current.is_system) {
+      throw new Error(
+        "รหัสบัญชีมาตรฐานของระบบเปลี่ยนไม่ได้ — แก้ได้เฉพาะชื่อ คำอธิบาย และกลุ่มบัญชี",
+      );
+    }
+    const linkedCategory = await queryOne<Record<string, unknown>>(
+      `SELECT name FROM expense_categories WHERE account_code = $1 LIMIT 1`,
+      [currentCode],
+      db,
+    );
+    if (linkedCategory) {
+      throw new Error(
+        `รหัสบัญชี ${currentCode} ผูกกับหมวดหมู่รายจ่าย "${String(linkedCategory.name || "")}" อยู่ — เปลี่ยนรหัสไม่ได้`,
+      );
+    }
+  }
+
+  const duplicate = await queryOne<Record<string, unknown>>(
+    `SELECT id FROM chart_of_accounts WHERE account_code = $1 AND id <> $2 LIMIT 1`,
+    [code, id],
+    db,
+  );
+  if (duplicate) {
+    throw new Error(`รหัสบัญชี ${code} ถูกใช้งานแล้ว`);
+  }
 
   const row = await queryOne<Record<string, unknown>>(
     `UPDATE chart_of_accounts

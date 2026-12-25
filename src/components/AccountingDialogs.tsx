@@ -2303,6 +2303,7 @@ export function ManageChartOfAccountDialog({
     ACCOUNT_TYPE_META.asset.defaultSecondaryGroup,
   );
   const [description, setDescription] = useState("");
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   const customAccounts = useMemo(
@@ -2313,6 +2314,7 @@ export function ManageChartOfAccountDialog({
   useEffect(() => {
     if (open) {
       if (initialAccount) {
+        setEditingId(initialAccount.id || null);
         setAccountType(initialAccount.accountType);
         setAccountCode(initialAccount.accountCode);
         setAccountName(initialAccount.accountName);
@@ -2320,6 +2322,7 @@ export function ManageChartOfAccountDialog({
         setSecondaryGroup(initialAccount.secondaryGroup);
         setDescription(initialAccount.description || "");
       } else {
+        setEditingId(null);
         setAccountType("asset");
         setAccountCode("");
         setAccountName("");
@@ -2338,6 +2341,7 @@ export function ManageChartOfAccountDialog({
   };
 
   const handleEditSelect = (acc: GeneralLedgerAccountRow) => {
+    setEditingId(acc.id || null);
     setAccountType(acc.accountType);
     setAccountCode(acc.accountCode);
     setAccountName(acc.accountName);
@@ -2371,24 +2375,26 @@ export function ManageChartOfAccountDialog({
     }
     setSaving(true);
     try {
+      const payload = {
+        accountCode: accountCode.trim(),
+        accountName: accountName.trim(),
+        accountType,
+        primaryGroup: primaryGroup.trim(),
+        secondaryGroup: secondaryGroup.trim(),
+        description: description.trim(),
+        normalBalance: ACCOUNT_TYPE_META[accountType].normalBalance,
+      };
       const res = await fetch("/api/accounting/accounts", {
-        method: "POST",
+        method: editingId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          accountCode: accountCode.trim(),
-          accountName: accountName.trim(),
-          accountType,
-          primaryGroup: primaryGroup.trim(),
-          secondaryGroup: secondaryGroup.trim(),
-          description: description.trim(),
-          normalBalance: ACCOUNT_TYPE_META[accountType].normalBalance,
-        }),
+        body: JSON.stringify(editingId ? { id: editingId, ...payload } : payload),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "ไม่สามารถบันทึกผังบัญชีได้");
       }
       toast.success(`บันทึกผังบัญชี ${accountCode.trim()} · ${accountName.trim()} สำเร็จ`);
+      setEditingId(null);
       setAccountCode("");
       setAccountName("");
       setDescription("");
