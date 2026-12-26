@@ -23,6 +23,7 @@ import {
   renumberUnprintedInvoices,
 } from "../invoice-registry";
 import { round2 } from "../format";
+import { normalizeShopName } from "../shop-name";
 import {
   getReportTotal,
   IngestError,
@@ -1334,7 +1335,7 @@ export async function reconcileAndSyncThreeFiles(
       };
 
       const targetImportId = Number(r.import_id ?? fallbackImportId);
-      const shopName = r.shop_name ? String(r.shop_name) : null;
+      const shopName = normalizeShopName(r.shop_name ? String(r.shop_name) : null);
       const base = i * 23;
       placeholders.push(
         `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6},$${base + 7},$${base + 8},$${base + 9},$${base + 10},$${base + 11},$${base + 12},$${base + 13},$${base + 14},$${base + 15},$${base + 16}::jsonb,$${base + 17}::jsonb,$${base + 18}::jsonb,$${base + 19},$${base + 20},$${base + 21},$${base + 22},$${base + 23})`,
@@ -1634,6 +1635,7 @@ export async function reconcileAndSyncThreeFiles(
          SELECT t2.shop_name
          FROM transactions t2
          WHERE t2.import_id = t.import_id
+           AND t2.is_order = 1
            AND t2.shop_name IS NOT NULL AND t2.shop_name <> ''
          GROUP BY t2.shop_name
          ORDER BY COUNT(*) DESC
@@ -1651,8 +1653,6 @@ export async function reconcileAndSyncThreeFiles(
        )
      )
      WHERE t.is_order = 0
-       AND t.transaction_type IN ('การชดเชยจากแพลตฟอร์ม', 'เงินชดเชยด้านโลจิสติกส์', 'ค่าชดเชยความพึงพอใจ')
-       AND t.payout > 0
        AND (t.shop_name IS NULL OR t.shop_name = '')`,
     [],
     client,
@@ -2972,7 +2972,7 @@ export async function importWorkbook(options: ImportFileOptions): Promise<Import
             "Shopee",
             null,
             null,
-            shopeeParsed.shopName,
+            normalizeShopName(shopeeParsed.shopName),
             buyerByExternalId.get(tx.externalId)?.name ?? null,
             buyerByExternalId.get(tx.externalId)?.tax ?? null,
             buyerByExternalId.get(tx.externalId)?.address ?? null,

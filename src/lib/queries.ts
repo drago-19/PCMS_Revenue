@@ -245,6 +245,24 @@ export interface NonOrderTransactionBreakdownItem {
   payout: number;
 }
 
+/** สรุปยอดโอนจริงจากรายการทั้งหมด (คำสั่งซื้อ + รายการนอกคำสั่งซื้อ) สำหรับหมวดบิลขายปกติ */
+export interface SettlementSummary {
+  netPayout: number;
+  orderPayout: number;
+  otherPayout: number;
+  otherCount: number;
+  normalOrderPayout: number;
+  normalOrderCount: number;
+  compensationPayout: number;
+  compensationCount: number;
+  refundPayout: number;
+  refundCount: number;
+  zeroPayout: number;
+  zeroCount: number;
+  noPricePayout: number;
+  noPriceCount: number;
+}
+
 export interface BillListResult {
   rows: TransactionRow[];
   total: number;
@@ -277,6 +295,8 @@ export interface BillListResult {
     otherDeductionPayout?: number;
     nonOrderBreakdown?: NonOrderTransactionBreakdownItem[];
   };
+  /** มีค่าเมื่อไม่มีตัวกรองที่ตัดรายการนอกบิลออก (status/q/createdDate/linkStatus/shipping เป็นค่าเริ่มต้น) */
+  settlementSummary?: SettlementSummary;
   dateScope: {
     minPaidDate: string | null;
     maxPaidDate: string | null;
@@ -3321,11 +3341,53 @@ export async function listBills(
       nonOrderParams.push(activeShop);
     }
   }
+  const VALID_CHANNELS = ["TikTok", "Shopee", "Facebook", "Lazada", "LINE", "Other"];
+  const channelFilterActive = channel !== "all" && VALID_CHANNELS.includes(channel);
+  if (channelFilterActive) {
+    nonOrderClauses.push(`t.channel = $${nonOrderParams.length + 1}`);
+    nonOrderParams.push(channel);
+  }
+
+  const showSettlementTotals =
+    category === "normal" &&
+    linkStatus === "all" &&
+    status === "all" &&
+    shipping === "all" &&
+    !q &&
+    !createdDate;
+  const settlementClauses: string[] = [
+    "t.channel IN ('TikTok', 'Shopee', 'Facebook', 'Lazada', 'LINE', 'Other')",
+  ];
+  const settlementParams: unknown[] = [];
+  if (date) {
+    if (isMonthFilter || isYearFilter) {
+      settlementClauses.push(`t.paid_date LIKE $${settlementParams.length + 1}`);
+      settlementParams.push(`${date}-%`);
+    } else {
+      settlementClauses.push(`t.paid_date = $${settlementParams.length + 1}`);
+      settlementParams.push(date);
+    }
+  }
+  if (activeShop && activeShop !== "all") {
+    if (activeShop === "รอผูกไฟล์ร้านค้า" || activeShop === "อื่นๆ") {
+      settlementClauses.push(
+        `(t.shop_name IS NULL OR t.shop_name = '' OR t.shop_name = 'อื่นๆ' OR t.shop_name = 'รอผูกไฟล์ร้านค้า')`,
+      );
+    } else {
+      settlementClauses.push(`t.shop_name = $${settlementParams.length + 1}`);
+      settlementParams.push(activeShop);
+    }
+  }
+  if (channelFilterActive) {
+    settlementClauses.push(`t.channel = $${settlementParams.length + 1}`);
+    settlementParams.push(channel);
+  }
+  const settlementWhere = settlementClauses.join(" AND ");
 
   // Run daily_summaries, non-positive covering index scan, no-price exchange order scan, and nonOrderRows in parallel.
   // Importantly, nonPosRow and noPriceRow query baseWhere (across all channels) so channel counts
   // are never zeroed out when a single channel tab is selected.
-  const [dsRow, nonPosRow, noPriceRow, nonOrderRows] = await Promise.all([
+  const [dsRow, nonPosRow, noPriceRow, nonOrderRows, settlementRow] = await Promise.all([
     queryOne<Record<string, unknown>>(
       `SELECT
          COALESCE(SUM(order_count), 0) AS order_count,
@@ -3418,17 +3480,37 @@ export async function listBills(
       baseParams,
       db,
     ),
-    channel === "all" || channel === "TikTok"
-      ? query<Record<string, unknown>>(
-          `SELECT t.transaction_type, COUNT(*)::int AS cnt, ROUND(SUM(t.payout)::numeric, 2) AS sum_payout, ROUND(SUM(t.fee_total)::numeric, 2) AS sum_fees
+    query<Record<string, unknown>>(
+      `SELECT t.transaction_type, COUNT(*)::int AS cnt, ROUND(SUM(t.payout)::numeric, 2) AS sum_payout, ROUND(SUM(t.fee_total)::numeric, 2) AS sum_fees
+       FROM transactions t
+       WHERE ${nonOrderClauses.join(" AND ")}
+       GROUP BY t.transaction_type
+       ORDER BY sum_payout DESC`,
+      nonOrderParams,
+      db,
+    ),
+    showSettlementTotals
+      ? queryOne<Record<string, unknown>>(
+          `SELECT
+             ROUND(COALESCE(SUM(t.payout), 0)::numeric, 2) AS net_payout,
+             ROUND(COALESCE(SUM(CASE WHEN t.is_order = 1 THEN t.payout ELSE 0 END), 0)::numeric, 2) AS order_payout,
+             ROUND(COALESCE(SUM(CASE WHEN t.is_order = 0 THEN t.payout ELSE 0 END), 0)::numeric, 2) AS other_payout,
+             ROUND(COALESCE(SUM(CASE WHEN t.is_order = 1 AND t.income > 0 AND t.payout > 0 AND t.link_priority <> 3 THEN t.payout ELSE 0 END), 0)::numeric, 2) AS normal_order_payout,
+             COUNT(*) FILTER (WHERE t.is_order = 1 AND t.income > 0 AND t.payout > 0 AND t.link_priority <> 3)::int AS normal_order_count,
+             ROUND(COALESCE(SUM(CASE WHEN ${BILLABLE_COMPENSATION_SQL} THEN t.payout ELSE 0 END), 0)::numeric, 2) AS compensation_payout,
+             COUNT(*) FILTER (WHERE ${BILLABLE_COMPENSATION_SQL})::int AS compensation_count,
+             ROUND(COALESCE(SUM(CASE WHEN t.is_order = 1 AND (t.income < 0 OR t.payout < 0 OR (t.income <= 0 AND t.fee_total < 0)) AND t.link_priority <> 3 THEN t.payout ELSE 0 END), 0)::numeric, 2) AS refund_payout,
+             COUNT(*) FILTER (WHERE t.is_order = 1 AND (t.income < 0 OR t.payout < 0 OR (t.income <= 0 AND t.fee_total < 0)) AND t.link_priority <> 3)::int AS refund_count,
+             ROUND(COALESCE(SUM(CASE WHEN t.is_order = 1 AND NOT ${PENDING_TIKTOK_BILL_SQL} AND NOT (t.income > 0 AND t.payout > 0) AND NOT (t.income < 0 OR t.payout < 0 OR (t.income <= 0 AND t.fee_total < 0)) AND t.link_priority <> 3 THEN t.payout ELSE 0 END), 0)::numeric, 2) AS zero_payout,
+             COUNT(*) FILTER (WHERE t.is_order = 1 AND NOT ${PENDING_TIKTOK_BILL_SQL} AND NOT (t.income > 0 AND t.payout > 0) AND NOT (t.income < 0 OR t.payout < 0 OR (t.income <= 0 AND t.fee_total < 0)) AND t.link_priority <> 3)::int AS zero_count,
+             ROUND(COALESCE(SUM(CASE WHEN t.is_order = 1 AND t.link_priority = 3 THEN t.payout ELSE 0 END), 0)::numeric, 2) AS no_price_payout,
+             COUNT(*) FILTER (WHERE t.is_order = 1 AND t.link_priority = 3)::int AS no_price_count
            FROM transactions t
-           WHERE ${nonOrderClauses.join(" AND ")}
-           GROUP BY t.transaction_type
-           ORDER BY sum_payout DESC`,
-          nonOrderParams,
+           WHERE ${settlementWhere}`,
+          settlementParams,
           db,
         )
-      : Promise.resolve([]),
+      : Promise.resolve(null),
   ]);
 
   const nonOrderBreakdown: NonOrderTransactionBreakdownItem[] = nonOrderRows.map((r) => ({
@@ -3965,14 +4047,33 @@ export async function listBills(
   // Period net summary across all 3 categories for the selected channel
   const channelTotalOrderCount =
     categoryCounts.normal + categoryCounts.refundFee + categoryCounts.zero;
-  const channelOtherCount =
-    channel === "all" || channel === "TikTok"
-      ? Number(dsRow?.other_count ?? 0)
-      : 0;
-  const channelOtherPayout =
-    channel === "all" || channel === "TikTok"
-      ? Number(dsRow?.other_payout ?? 0)
-      : 0;
+  const channelOtherCount = nonOrderBreakdown.reduce(
+    (sum, item) => sum + item.count,
+    0,
+  );
+  const channelOtherPayout = round2(
+    nonOrderBreakdown.reduce((sum, item) => sum + item.payout, 0),
+  );
+
+  const settlementNum = (key: string) => Number(settlementRow?.[key] ?? 0);
+  const settlementSummary: SettlementSummary | undefined = settlementRow
+    ? {
+        netPayout: settlementNum("net_payout"),
+        orderPayout: settlementNum("order_payout"),
+        otherPayout: settlementNum("other_payout"),
+        otherCount: nonOrderBreakdown.reduce((sum, item) => sum + item.count, 0),
+        normalOrderPayout: settlementNum("normal_order_payout"),
+        normalOrderCount: settlementNum("normal_order_count"),
+        compensationPayout: settlementNum("compensation_payout"),
+        compensationCount: settlementNum("compensation_count"),
+        refundPayout: settlementNum("refund_payout"),
+        refundCount: settlementNum("refund_count"),
+        zeroPayout: settlementNum("zero_payout"),
+        zeroCount: settlementNum("zero_count"),
+        noPricePayout: settlementNum("no_price_payout"),
+        noPriceCount: settlementNum("no_price_count"),
+      }
+    : undefined;
   const channelNetOrderIncome =
     channel === "all" && isUnfilteredBase
       ? Number(dsRow?.order_income ?? 0)
@@ -4063,6 +4164,7 @@ export async function listBills(
       ),
     },
     periodNetSummary,
+    settlementSummary,
     dateScope: {
       minPaidDate,
       maxPaidDate,

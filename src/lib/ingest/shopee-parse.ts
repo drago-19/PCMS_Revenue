@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { round2 } from "../format";
+import { normalizeShopName } from "../shop-name";
 import {
   parseDateValue,
   readInputSheets,
@@ -217,7 +218,7 @@ function parseSummarySheet(
     const value = cellText(rawValue);
     if (!label) continue;
     if (label === "ชื่อผู้ใช้ (ผู้ขาย)" && value) {
-      shopName = value;
+      shopName = normalizeShopName(value) ?? value;
     } else if (label === "จาก" && value) {
       // ส่งค่าดิบเข้า cellDateIso (รองรับ Date object / Excel serial number / text ISO)
       periodStart = cellDateIso(rawValue) || value;

@@ -15,6 +15,7 @@ import { BillsShippingHeaderFilter } from "@/components/BillsShippingHeaderFilte
 import { BillsShopTabs } from "@/components/BillsShopTabs";
 import { CompactValueToggle } from "@/components/CompactValueToggle";
 import { CopyButton } from "@/components/CopyButton";
+import { AdSpendStatCard } from "@/components/AdSpendStatCard";
 import { DatePickerField } from "@/components/DatePickerField";
 import { FilterForm } from "@/components/FilterForm";
 import { EmptyState, PageHeader, StatCard } from "@/components/PageHeader";
@@ -44,7 +45,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { groupMonthlyAdSpend, listTikTokAdSpendTransactions } from "@/lib/ad-spend";
 import { getRowShippingSummary } from "@/lib/bill";
+import { normalizeShopName } from "@/lib/shop-name";
 import { formatDate, formatDateLong, formatTHB } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -127,7 +130,7 @@ export default async function BillsPage({
         ? "รอผูกไฟล์ร้านค้า"
         : rawShop
       : rawShop !== "" && rawShop !== "all"
-        ? rawShop
+        ? (normalizeShopName(rawShop) ?? rawShop)
         : "all";
   const rawChannel = (params.channel ?? "all").trim();
   const channel: "all" | "TikTok" | "Shopee" | "Facebook" | "Lazada" | "LINE" | "Other" =
@@ -184,7 +187,7 @@ export default async function BillsPage({
     : "latest";
   const page = Math.max(1, Number(params.page ?? "1") || 1);
 
-  const [result, dailyBatches] = await Promise.all([
+  const [result, dailyBatches, adSpendTransactions] = await Promise.all([
     listBills({
       q,
       date,
@@ -200,7 +203,11 @@ export default async function BillsPage({
       pageSize: 20,
     }),
     listDailyBatches(1000),
+    listTikTokAdSpendTransactions({ date, shop, channel }),
   ]);
+  const monthlyAdSpend = groupMonthlyAdSpend(
+    adSpendTransactions.map((tx) => ({ paidDate: tx.paidDate, payout: tx.payout })),
+  );
 
   const availableDates = dailyBatches.map((b) => ({
     date: b.date,
@@ -307,6 +314,8 @@ export default async function BillsPage({
             : category === "zero"
               ? "หมวดออเดอร์ยกเลิก / ยอด 0 บาท"
               : "หมวดบิลขายปกติ (+ ชดเชยแพลตฟอร์ม)";
+        const settlement = result.settlementSummary;
+        const payoutMainValue = settlement ? settlement.netPayout : result.summary.payout;
         const refundIncomeDiff = Number(
           (result.periodNetSummary.orderIncome - result.summary.income).toFixed(2),
         );
@@ -495,7 +504,88 @@ export default async function BillsPage({
           ],
         };
 
-        const payoutBreakdown: StatBreakdownConfig = {
+        const payoutBreakdown: StatBreakdownConfig = settlement
+          ? {
+              title: "รายละเอียดที่มา: ยอดโอนสุทธิ (รับจริงหลังหักทั้งหมด)",
+              subtitle: `ขอบเขตข้อมูล: ${dateScopeText}`,
+              heroLabel: "เงินเข้าบัญชีจริงหลังหักรายการนอกบิล",
+              heroValue: formatTHB(settlement.netPayout),
+              heroTone: settlement.netPayout < 0 ? "negative" : "positive",
+              formulaNote:
+                "เริ่มจากบิลคำสั่งซื้อทุกสถานะ → รวมรายการนอกคำสั่งซื้อในไฟล์ Settlement (ชดเชย / หักค่าโฆษณา GMV / ปรับยอด) → เงินเข้าบัญชีจริง",
+              sections: [
+                {
+                  title: "1. บิลคำสั่งซื้อทุกสถานะ (ก่อนรายการนอกบิล)",
+                  rows: [
+                    {
+                      label: "บิลขายปกติ (เฉพาะคำสั่งซื้อ ไม่รวมเงินชดเชย)",
+                      countText: `${settlement.normalOrderCount.toLocaleString("th-TH")} ใบ`,
+                      valueText: formatTHB(settlement.normalOrderPayout),
+                      tone: "positive" as const,
+                    },
+                    {
+                      label: "หัก: บิลคืนเงิน / ตีกลับ / ขาดทุนค่าส่ง",
+                      countText: `${settlement.refundCount.toLocaleString("th-TH")} ใบ`,
+                      valueText: formatTHB(settlement.refundPayout),
+                      tone: settlement.refundPayout < 0 ? ("negative" as const) : ("muted" as const),
+                    },
+                    {
+                      label: "บวก: บิลยกเลิก / ยอด 0 บาท (มียอดค้าง)",
+                      countText: `${settlement.zeroCount.toLocaleString("th-TH")} ใบ`,
+                      valueText: formatTHB(settlement.zeroPayout),
+                      tone: settlement.zeroPayout > 0 ? ("positive" as const) : ("muted" as const),
+                    },
+                    {
+                      label: "บวก: บิลเปลี่ยนสินค้าไม่มีราคา (ไม่ออกใบกำกับ)",
+                      countText: `${settlement.noPriceCount.toLocaleString("th-TH")} ใบ`,
+                      valueText: formatTHB(settlement.noPricePayout),
+                      tone: settlement.noPricePayout > 0 ? ("positive" as const) : ("muted" as const),
+                    },
+                    {
+                      label: "= รวมบิลคำสั่งซื้อทุกสถานะ",
+                      valueText: formatTHB(settlement.orderPayout),
+                      tone: settlement.orderPayout < 0 ? ("negative" as const) : ("positive" as const),
+                      isSubtotal: true,
+                    },
+                  ],
+                },
+                {
+                  title: "2. รายการนอกคำสั่งซื้อในไฟล์ Settlement",
+                  description:
+                    "รายการหัก/รับเพิ่มที่ไม่ได้ผูกกับคำสั่งซื้อ — รวมค่าโฆษณา GMV, ค่าธรรมเนียมการตลาด, เงินชดเชย และเงินสำรอง",
+                  rows: [
+                    ...(result.periodNetSummary.nonOrderBreakdown ?? []).map((item) => ({
+                      label: item.transactionType || "รายการปรับยอดอื่นๆ",
+                      subLabel:
+                        item.payout > 0
+                          ? "เงินชดเชย/รับเพิ่มจากแพลตฟอร์ม"
+                          : "รายการหักจากยอดโอนในไฟล์ Settlement",
+                      countText: `${item.count.toLocaleString("th-TH")} รายการ`,
+                      valueText:
+                        item.payout > 0 ? `+${formatTHB(item.payout)}` : formatTHB(item.payout),
+                      tone: item.payout > 0 ? ("positive" as const) : ("negative" as const),
+                    })),
+                    {
+                      label: "รวมรายการนอกคำสั่งซื้อสุทธิ",
+                      countText: `${settlement.otherCount.toLocaleString("th-TH")} รายการ`,
+                      valueText:
+                        settlement.otherPayout > 0
+                          ? `+${formatTHB(settlement.otherPayout)}`
+                          : formatTHB(settlement.otherPayout),
+                      tone: settlement.otherPayout < 0 ? ("negative" as const) : ("positive" as const),
+                      isSubtotal: true,
+                    },
+                    {
+                      label: "= เงินเข้าบัญชีจริงหลังหักทั้งหมด",
+                      subLabel: "รวมบิลคำสั่งซื้อทุกสถานะ + รายการนอกคำสั่งซื้อ",
+                      valueText: formatTHB(settlement.netPayout),
+                      isTotal: true,
+                    },
+                  ],
+                },
+              ],
+            }
+          : {
           title: "รายละเอียดที่มา: ยอดชำระสุทธิ (รับจริง)",
           subtitle: `ขอบเขตข้อมูล: ${dateScopeText}`,
           heroLabel: `ยอดชำระสุทธิใน${categoryDisplayLabel}`,
@@ -631,151 +721,6 @@ export default async function BillsPage({
           ],
         };
 
-        const countBreakdown: StatBreakdownConfig = {
-          title: "รายละเอียดที่มา: จำนวนรายการที่แสดง",
-          subtitle: `ขอบเขตข้อมูล: ${dateScopeText}`,
-          heroLabel: `จำนวนรายการใน${categoryDisplayLabel}`,
-          heroValue: `${result.total.toLocaleString("th-TH")} รายการ`,
-          heroTone: "default",
-          formulaNote: `กำลังแสดงข้อมูลจากทั้งหมด ${distinctDates.toLocaleString("th-TH")} วันชำระ (รวมทุกหมวด ${result.periodNetSummary.orderCount.toLocaleString("th-TH")} ใบ)`,
-          sections: [
-            {
-              title: "1. แยกตามหมวดหมู่บิลทั้ง 3 หมวด",
-              rows: [
-                {
-                  label: "หมวดบิลขายปกติ (+ ชดเชยแพลตฟอร์ม)",
-                  valueText: `${result.categoryCounts.normal.toLocaleString("th-TH")} รายการ`,
-                  tone: "positive",
-                  badgeText: category === "normal" ? "กำลังเลือก" : undefined,
-                  badgeVariant: "success",
-                },
-                {
-                  label: "หมวดคืนเงิน / ตีกลับ / ขาดทุน (ติดลบ)",
-                  valueText: `${result.categoryCounts.refundFee.toLocaleString("th-TH")} รายการ`,
-                  tone: "negative",
-                  badgeText: category === "refund_fee" ? "กำลังเลือก" : undefined,
-                  badgeVariant: "destructive",
-                },
-                {
-                  label: "หมวดยกเลิก / หักล้างเป็น 0 บาท",
-                  valueText: `${result.categoryCounts.zero.toLocaleString("th-TH")} รายการ`,
-                  tone: "muted",
-                  badgeText: category === "zero" ? "กำลังเลือก" : undefined,
-                  badgeVariant: "neutral",
-                },
-                {
-                  label: "รวมบิลทุกหมวดทั้งหมด",
-                  valueText: `${result.periodNetSummary.orderCount.toLocaleString("th-TH")} รายการ`,
-                  isTotal: true,
-                },
-                ...(result.linkCounts.noPrice > 0 || compCount > 0
-                  ? [
-                      ...(result.linkCounts.noPrice > 0
-                        ? [
-                            {
-                              label: "บิลเปลี่ยนสินค้า / ไม่มีราคาสินค้า (แยกนอกหมวดปกติ)",
-                              valueText: `+${result.linkCounts.noPrice.toLocaleString("th-TH")} ใบ`,
-                              tone: "muted" as const,
-                            },
-                          ]
-                        : []),
-                      {
-                        label: "รวมเฉพาะคำสั่งซื้อ (ตรงกับหน้าสรุปรายวัน)",
-                        valueText: `${(result.periodNetSummary.orderCount - compCount + result.linkCounts.noPrice).toLocaleString("th-TH")} ใบ`,
-                        isSubtotal: true,
-                      },
-                    ]
-                  : []),
-              ],
-            },
-            {
-              title: `2. แยกตามช่องทางจำหน่าย (ใน${categoryDisplayLabel})`,
-              rows: [
-                {
-                  label: "TikTok Shop",
-                  valueText: `${(result.channelCounts.TikTok ?? 0).toLocaleString("th-TH")} รายการ`,
-                  tone: "brand",
-                },
-                {
-                  label: "Shopee",
-                  valueText: `${(result.channelCounts.Shopee ?? 0).toLocaleString("th-TH")} รายการ`,
-                },
-                {
-                  label: "Facebook",
-                  valueText: `${(result.channelCounts.Facebook ?? 0).toLocaleString("th-TH")} รายการ`,
-                },
-                ...((result.channelCounts.Lazada ?? 0) > 0
-                  ? [
-                      {
-                        label: "Lazada",
-                        valueText: `${(result.channelCounts.Lazada ?? 0).toLocaleString("th-TH")} รายการ`,
-                      },
-                    ]
-                  : []),
-                ...((result.channelCounts.LINE ?? 0) > 0
-                  ? [
-                      {
-                        label: "LINE OA",
-                        valueText: `${(result.channelCounts.LINE ?? 0).toLocaleString("th-TH")} รายการ`,
-                      },
-                    ]
-                  : []),
-                {
-                  label: "รวมทุกช่องทางในหมวดนี้",
-                  valueText: `${(result.channelCounts.all ?? result.total).toLocaleString("th-TH")} รายการ`,
-                  isSubtotal: true,
-                },
-              ],
-            },
-            {
-              title: "3. แยกตามสถานะการผูกไฟล์ (ในหมวดที่เลือก)",
-              rows: [
-                {
-                  label: "ข้อมูลครบ · พร้อมออกใบกำกับภาษี",
-                  valueText: `${result.linkCounts.linked.toLocaleString("th-TH")} รายการ`,
-                  tone: "positive",
-                },
-                ...(result.linkCounts.compensation > 0
-                  ? [
-                      {
-                        label: "เงินชดเชยแพลตฟอร์ม / โลจิสติกส์",
-                        valueText: `${result.linkCounts.compensation.toLocaleString("th-TH")} รายการ`,
-                        tone: "positive" as const,
-                      },
-                    ]
-                  : []),
-                ...(result.linkCounts.missingItems > 0
-                  ? [
-                      {
-                        label: "รออัปโหลดไฟล์สินค้า (ขาด SKU)",
-                        valueText: `${result.linkCounts.missingItems.toLocaleString("th-TH")} รายการ`,
-                        tone: "negative" as const,
-                      },
-                    ]
-                  : []),
-                ...(result.linkCounts.unlinked > 0
-                  ? [
-                      {
-                        label: "รออัปโหลดไฟล์ออเดอร์ Shipnity",
-                        valueText: `${result.linkCounts.unlinked.toLocaleString("th-TH")} รายการ`,
-                        tone: "negative" as const,
-                      },
-                    ]
-                  : []),
-                ...(result.linkCounts.omsOnly > 0
-                  ? [
-                      {
-                        label: "มีเฉพาะไฟล์ออเดอร์ (รอไฟล์รายได้ Settlement)",
-                        valueText: `${result.linkCounts.omsOnly.toLocaleString("th-TH")} รายการ`,
-                        tone: "muted" as const,
-                      },
-                    ]
-                  : []),
-              ],
-            },
-          ],
-        };
-
         return (
           <div className="stats [&>.stat]:p-[14px]">
             <StatCard
@@ -872,18 +817,26 @@ export default async function BillsPage({
               label={
                 category === "refund_fee"
                   ? "ยอดถูกหักสุทธิ (คืนเงิน/ตีกลับ)"
-                  : "ยอดชำระสุทธิ (รับจริง)"
+                  : settlement
+                    ? "ยอดโอนสุทธิ (รับจริงหลังหักทั้งหมด)"
+                    : "ยอดชำระสุทธิ (รับจริง)"
               }
-              value={formatTHB(result.summary.payout)}
+              value={formatTHB(payoutMainValue)}
               hint={
-                category === "normal" &&
-                !q &&
-                !createdDate &&
-                channel === "all" &&
-                status === "all" &&
-                linkStatus === "all" &&
-                (result.categoryCounts.refundFeePayout !== 0 ||
-                  result.periodNetSummary.otherPayout !== 0) ? (
+                settlement ? (
+                  <>
+                    หลังหักรายการนอกบิลแล้ว · บิลทุกรายการ{" "}
+                    <CompactValueToggle value={formatTHB(settlement.orderPayout)} /> · นอกบิล{" "}
+                    <CompactValueToggle value={formatTHB(settlement.otherPayout)} />
+                  </>
+                ) : category === "normal" &&
+                  !q &&
+                  !createdDate &&
+                  channel === "all" &&
+                  status === "all" &&
+                  linkStatus === "all" &&
+                  (result.categoryCounts.refundFeePayout !== 0 ||
+                    result.periodNetSummary.otherPayout !== 0) ? (
                   <>
                     สุทธิหลังหักตีกลับ{" "}
                     <CompactValueToggle
@@ -903,30 +856,17 @@ export default async function BillsPage({
                   dateScopeText
                 )
               }
-              tone={result.summary.payout < 0 ? "negative" : "positive"}
+              tone={payoutMainValue < 0 ? "negative" : "positive"}
               icon={<IconWallet size={19} />}
               breakdown={payoutBreakdown}
             />
-            <StatCard
-              label="จำนวนรายการที่แสดง"
-              value={`${result.total.toLocaleString("th-TH")} รายการ`}
-              hint={
-                isMonthSelected
-                  ? `ของเดือน ${formatYearMonthLabel(date)} (${distinctDates} วัน · รวมทุกหมวด ${result.periodNetSummary.orderCount.toLocaleString("th-TH")} ใบ)`
-                  : isYearSelected
-                    ? `ของปี ${date} (${distinctDates} วัน · รวมทุกหมวด ${result.periodNetSummary.orderCount.toLocaleString("th-TH")} ใบ)`
-                    : date
-                      ? `ของวันที่ ${formatDate(date)} (รวมทุกหมวด ${result.periodNetSummary.orderCount.toLocaleString("th-TH")} ใบ)`
-                      : createdDate
-                        ? `ของวันสั่งซื้อ ${formatDate(createdDate)}`
-                        : distinctDates > 0
-                          ? `รวมทั้งหมดจาก ${distinctDates} วันชำระ (รวมทุกหมวด ${result.periodNetSummary.orderCount.toLocaleString("th-TH")} ใบ)`
-                          : "แสดงหน้าละ 20 รายการ"
-              }
-              tone="default"
-              icon={<IconReceipt size={19} />}
-              breakdown={countBreakdown}
-            />
+            {(channel === "all" || channel === "TikTok") ? (
+              <AdSpendStatCard
+                months={monthlyAdSpend}
+                transactions={adSpendTransactions}
+                scopeLabel={shop === "all" ? "รวมทุกร้าน" : shop}
+              />
+            ) : null}
           </div>
         );
       })()}
