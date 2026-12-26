@@ -1,10 +1,13 @@
-// รายการ statement (ใบสรุปยอดโอนรายวัน) ของ TikTok ที่เก็บไว้แล้ว
+// รายการ statement (ใบสรุปยอดโอนรายวัน) ของ TikTok ที่เก็บไว้แล้ว — สรุปเป็นวันละ 1 แถว (เวลาไทย)
 import { query } from "@/lib/db";
 import { resolveRange } from "@/lib/platform/period";
 
 export interface StatementRow {
+  /** key ของแถว/ลิงก์รายละเอียด: วัน รูปแบบ YYYY-MM-DD (เวลาไทย) */
   statementId: string;
   time: string | null;
+  /** จำนวน statement ย่อยที่รวมอยู่ในวันนี้ */
+  statementCount: number;
   revenue: number;
   fee: number;
   adjustment: number;
@@ -52,38 +55,61 @@ export async function getTikTokStatements(params: StatementParams): Promise<TikT
   const shopClause = params.shopId ? " AND s.shop_id = $4::text" : "";
 
   const rows = await query<{
-    statement_id: string;
-    statement_time: string | null;
+    day: string;
     revenue_amount: string;
     fee_amount: string;
     adjustment_amount: string;
     settlement_amount: string;
     payment_status: string | null;
+    statement_count: string;
     order_count: string;
   }>(
-    `SELECT s.statement_id,
-            s.statement_time::text AS statement_time,
-            s.revenue_amount::text AS revenue_amount,
-            s.fee_amount::text AS fee_amount,
-            s.adjustment_amount::text AS adjustment_amount,
-            s.settlement_amount::text AS settlement_amount,
-            s.payment_status,
-            COALESCE(f.order_count, 0)::text AS order_count
-       FROM platform_statements s
-       LEFT JOIN (
-         SELECT platform, shop_id, statement_id, count(DISTINCT order_id) AS order_count
-           FROM platform_order_finance
-          GROUP BY 1, 2, 3
-       ) f ON f.platform = s.platform AND f.shop_id = s.shop_id AND f.statement_id = s.statement_id
-      WHERE s.platform = $1 AND s.statement_time >= $2::timestamptz AND s.statement_time < $3::timestamptz${shopClause}
-      ORDER BY s.statement_time DESC
+    `WITH filtered AS (
+       SELECT s.statement_id, s.shop_id, s.statement_time,
+              s.revenue_amount, s.fee_amount, s.adjustment_amount, s.settlement_amount, s.payment_status
+         FROM platform_statements s
+        WHERE s.platform = $1
+          AND s.statement_time >= $2::timestamptz
+          AND s.statement_time < $3::timestamptz${shopClause}
+     ),
+     daily AS (
+       SELECT (s.statement_time AT TIME ZONE 'Asia/Bangkok')::date::text AS day,
+              SUM(s.revenue_amount)::numeric(14,2)::text AS revenue_amount,
+              SUM(s.fee_amount)::numeric(14,2)::text AS fee_amount,
+              SUM(s.adjustment_amount)::numeric(14,2)::text AS adjustment_amount,
+              SUM(s.settlement_amount)::numeric(14,2)::text AS settlement_amount,
+              COUNT(*)::int::text AS statement_count,
+              BOOL_OR(COALESCE(s.payment_status, '') = 'ACCUMULATING') AS accumulating
+         FROM filtered s
+        GROUP BY 1
+     ),
+     orders AS (
+       SELECT (s.statement_time AT TIME ZONE 'Asia/Bangkok')::date::text AS day,
+              COUNT(DISTINCT f.order_id)::int::text AS order_count
+         FROM filtered s
+         JOIN platform_order_finance f
+           ON f.platform = $1 AND f.shop_id = s.shop_id AND f.statement_id = s.statement_id
+        GROUP BY 1
+     )
+     SELECT d.day,
+            d.revenue_amount,
+            d.fee_amount,
+            d.adjustment_amount,
+            d.settlement_amount,
+            CASE WHEN d.accumulating THEN 'ACCUMULATING' ELSE 'SETTLED' END AS payment_status,
+            d.statement_count,
+            COALESCE(o.order_count, '0') AS order_count
+       FROM daily d
+       LEFT JOIN orders o ON o.day = d.day
+      ORDER BY d.day DESC
       LIMIT 400`,
     base,
   );
 
   const mapped: StatementRow[] = rows.map((row) => ({
-    statementId: row.statement_id,
-    time: row.statement_time,
+    statementId: row.day,
+    time: row.day,
+    statementCount: toNumber(row.statement_count),
     revenue: toNumber(row.revenue_amount),
     fee: toNumber(row.fee_amount),
     adjustment: toNumber(row.adjustment_amount),
@@ -94,7 +120,7 @@ export async function getTikTokStatements(params: StatementParams): Promise<TikT
 
   const totals = mapped.reduce(
     (acc, row) => ({
-      statements: acc.statements + 1,
+      statements: acc.statements + row.statementCount,
       revenue: acc.revenue + row.revenue,
       fee: acc.fee + row.fee,
       adjustment: acc.adjustment + row.adjustment,

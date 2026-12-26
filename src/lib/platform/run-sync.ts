@@ -9,6 +9,7 @@ import { query, runWithCompany } from "@/lib/db";
 import {
   countStoredReturns,
   finishSyncRun,
+  pruneStaleStatements,
   startSyncRun,
   syncOrders,
   syncReturns,
@@ -197,6 +198,47 @@ export async function runTikTokSync(
     stats,
     shopName: contexts.length === 1 ? contexts[0].shopName : `${contexts.length} ร้าน`,
   };
+}
+
+/**
+ * กวาด statement ที่ TikTok ไม่คืนแล้วย้อนถึงใบเก่าสุดของร้าน (ไม่ดึงรายการเงินต่อออเดอร์ — เบา)
+ * รอบ 10 นาทีกวาดแค่ 7 วันล่าสุด ตัวนี้จึงกันยอดซ้ำค้างของ statement เก่าที่ถูกออกฉบับใหม่ย้อนหลัง
+ */
+export async function runStatementReconcile(): Promise<{ deleted: number; shops: number }> {
+  const { contexts } = await buildContexts();
+  let deleted = 0;
+  let shops = 0;
+  for (const { ctx, shopName } of contexts) {
+    const shopCompany = await getShopCompany(ctx.shopId).catch(() => "dragon19" as const);
+    try {
+      const count = await runWithCompany(shopCompany, async () => {
+        const rows = await query<{ first: string | null }>(
+          `SELECT FLOOR(EXTRACT(EPOCH FROM MIN(statement_time)))::bigint::text AS first
+             FROM platform_statements
+            WHERE platform = $1 AND shop_id = $2`,
+          [TIKTOK_PLATFORM, ctx.shopId],
+        );
+        const first = Number(rows[0]?.first ?? 0);
+        const to = Math.floor(Date.now() / 1000) + 86400;
+        const from = first > 0 ? first - 86400 : to - 400 * 86400;
+        const result = await pruneStaleStatements(ctx, from, to);
+        return result.deleted;
+      });
+      deleted += count;
+      shops += 1;
+      // ชื่อร้านมาจากฐานข้อมูล — ตัดอักขระขึ้นบรรทัดใหม่ก่อนพิมพ์กัน log เพี้ยน
+      const safeName = shopName.replace(/[\r\n]+/g, " ");
+      if (count > 0) {
+        console.log(`[statement-reconcile] ${safeName}: ลบ statement เก่าที่ API ไม่คืนแล้ว ${count} ใบ`);
+      }
+    } catch (error) {
+      console.error(
+        `[statement-reconcile] ${shopName.replace(/[\r\n]+/g, " ")} ล้มเหลว`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+  return { deleted, shops };
 }
 
 // คำขอคืนสินค้าอาจค้างอยู่หลายวัน (ลูกค้ามีเวลา 10 วันในการส่งของกลับ)

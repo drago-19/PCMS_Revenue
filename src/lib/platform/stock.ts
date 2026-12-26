@@ -97,6 +97,7 @@ async function syncStockInner(shopId: string): Promise<{ skus: number; changed: 
   }
 
   let pageToken: string | undefined;
+  let listComplete = false;
   const collected: Array<{
     skuId: string;
     productId: string | null;
@@ -146,7 +147,10 @@ async function syncStockInner(shopId: string): Promise<{ skus: number; changed: 
       }
 
       pageToken = response.next_page_token;
-      if (!pageToken) break;
+      if (!pageToken) {
+        listComplete = true;
+        break;
+      }
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "ดึงสต็อกไม่สำเร็จ";
@@ -208,6 +212,17 @@ async function syncStockInner(shopId: string): Promise<{ skus: number; changed: 
       collected.map((item) => item.status),
     ],
   );
+
+  // ดึงสินค้าจาก TikTok ครบทุกหน้าแล้ว — ลบ SKU ที่ API ไม่คืนแล้ว (ลบ/ถอดขายถาวร)
+  // ไม่งั้นสต็อกเก่าค้างในหน้าและยอดรวม
+  if (listComplete) {
+    const liveSkuIds = [...new Set(collected.map((item) => item.skuId))];
+    await query(
+      `DELETE FROM platform_stock
+        WHERE platform = $1 AND shop_id = $2 AND NOT (sku_id = ANY($3::text[]))`,
+      [TIKTOK_PLATFORM, shopId, liveSkuIds],
+    );
+  }
 
   // รายละเอียดสินค้า: ผลค้นหาไม่ส่งรูป/หมวดหมู่/ราคามา ต้องขอทีละสินค้า
   // (สถานะวางขายได้จากผลค้นหาแล้ว จึงใช้ผลค้นหาเป็นแหล่งของสถานะทุกครั้ง)

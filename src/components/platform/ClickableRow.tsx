@@ -24,11 +24,11 @@ export function ClickableRow({
       tabIndex={0}
       role="link"
       aria-label={label}
-      onClick={() => router.push(href)}
+      onClick={() => router.push(href, { scroll: false })}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          router.push(href);
+          router.push(href, { scroll: false });
         }
       }}
       className={cn(

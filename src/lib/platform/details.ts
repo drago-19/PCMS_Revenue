@@ -34,6 +34,17 @@ export type DetailOrderRow = {
   items: Array<{ name: string; quantity: number; price: number }>;
 };
 
+export type DetailStatementSummary = {
+  day?: string;
+  statementCount: number;
+  revenue: number;
+  fee: number;
+  adjustment: number;
+  settlement: number;
+  feeItems: Array<{ label: string; amount: number }>;
+  adjustments: Array<{ amount: number; count: number }>;
+};
+
 export type DetailView = {
   title: string;
   description: string;
@@ -41,6 +52,69 @@ export type DetailView = {
   amount: number;
   settlement: number | null;
   rows: DetailOrderRow[];
+  statement?: DetailStatementSummary;
+};
+
+/** ชื่อค่าธรรมเนียมจากคีย์ดิบของ TikTok Finance API (fee_tax_breakdown.fee) */
+const FEE_LABELS: Record<string, string> = {
+  platform_commission_amount: "ค่าคอมมิชชั่นแพลตฟอร์ม",
+  transaction_fee_amount: "ค่าธรรมเนียมธุรกรรม",
+  vn_fix_infrastructure_fee: "ค่าธรรมเนียมโครงสร้างพื้นฐาน",
+  gmv_max_ad_fee_amount: "ค่าโฆษณา GMV Max",
+  gmv_max_coupon_fee: "คูปอง GMV Max",
+  brand_campaign_fee: "ค่าบริการแบรนด์ดัง/แฟลชเซล",
+  brand_campaign_fee_tax: "ภาษีค่าบริการแบรนด์ดัง",
+  seller_growth_fee_amount: "ค่าธรรมเนียมสนับสนุนการเติบโต",
+  growth: "ค่าธรรมเนียมสนับสนุนการเติบโต",
+  affiliate_commission_amount: "ค่าคอมมิชชั่นแอฟฟิลิเอต",
+  affiliate_commission_amount_before_pit: "ค่าคอมมิชชั่นแอฟฟิลิเอต (ก่อน PIT)",
+  affiliate_ads_commission_amount: "ค่าคอมมิชชั่นแอฟฟิลิเอตสำหรับโฆษณาร้านค้า",
+  affiliate_ads_commission_tax_amount: "ภาษีค่าคอมมิชชั่นแอฟฟิลิเอตสำหรับโฆษณาร้านค้า",
+  affiliate_partner_commission_amount: "ค่าคอมมิชชั่นพาร์ทเนอร์แอฟฟิลิเอต",
+  smart_promotion_fee_amount: "ค่าบริการโปรโมชั่นอัจฉริยะ",
+  tsp_commission_amount: "ค่าคอมมิชชั่นพาร์ทเนอร์ TikTok Shop",
+  mall_service_fee_amount: "ค่าบริการมอลล์",
+  fee_per_item_sold_amount: "ค่าธรรมเนียมต่อชิ้นที่ขายได้",
+  flash_sales_service_fee_amount: "ค่าบริการแฟลชเซล",
+  platform_special_service_fee_amount: "ค่าบริการพิเศษแพลตฟอร์ม",
+  platform_semi_managed_commission_fee: "ค่าคอมมิชชั่นบริการกึ่งจัดการ",
+  pre_order_service_fee_amount: "ค่าบริการพรีออเดอร์",
+  store_gmv_growth_package_fee: "ค่าบริการแพ็กเกจเติบโต GMV",
+  new_customer_growth_package_fee: "ค่าบริการแพ็กเกจลูกค้าใหม่",
+  target_product_gmv_growth_package_fee: "ค่าบริการแพ็กเกจเติบโตสินค้าเป้าหมาย",
+  brand_amplification_program_fee_tax: "ภาษีโปรแกรม Brand Amplification",
+  buyer_fault_return_shipping_fee: "ค่าส่งคืนสินค้าความผิดของผู้ซื้อ",
+  failed_delivery_shipping_fee: "ค่าส่งตีกลับ",
+  refund_administration_fee_amount: "ค่าบริการคืนเงิน",
+  shipping_fee_guarantee_service_fee: "ค่าบริการประกันค่าส่ง",
+  seller_paylater_handling_fee_amount: "ค่าธรรมเนียม PayLater (ผู้ขาย)",
+  seller_funded_user_spoint_service_fee: "ค่าบริการแต้มผู้ซื้อ (ผู้ขายออก)",
+  cofunded_promotion_service_fee_amount: "ค่าบริการโปกรโมชั่นร่วมทุน",
+  category_led_campaign_fee_amount: "ค่าบริการแคมเปญตามหมวด",
+  category_led_campaign_fee_tax_amount: "ภาษีแคมเปญตามหมวด",
+  bonus_cashback_service_fee_amount: "ค่าบริการโบนัสเงินคืน",
+  credit_card_handling_fee_amount: "ค่าธรรมเนียมบัตรเครดิต",
+  live_specials_fee_amount: "ค่าธรรมเนียมไลฟ์",
+  dynamic_commission_amount: "ค่าคอมมิชชั่นไดนามิก",
+  installation_service_fee: "ค่าบริการติดตั้ง",
+  insurance_fee: "ค่าประกันภัย",
+  referral_fee_amount: "ค่าธรรมเนียมแนะนำ",
+  cofunded_creator_bonus_amount: "โบนัสครีเอเตอร์ร่วมทุน",
+  campaign_period_fee_sp_amount: "ค่าธรรมเนียมแคมเปญ (SP)",
+  campaign_period_fee_cfp_amount: "ค่าธรรมเนียมแคมเปญ (CFP)",
+  campaign_period_fee_sp_tax_amount: "ภาษีแคมเปญ (SP)",
+  campaign_period_fee_cfp_tax_amount: "ภาษีแคมเปญ (CFP)",
+  shipping_insurance_fee_tax_amount: "ภาษีค่าประกันค่าส่ง",
+};
+
+const TAX_LABELS: Record<string, string> = {
+  vat_amount: "VAT",
+  gst_amount: "GST",
+  sst_amount: "SST",
+  pit_amount: "PIT",
+  import_vat_amount: "VAT นำเข้า",
+  customs_duty_amount: "ภาษีศุลกากร",
+  sales_tax_referral_fee_amount: "ภาษีค่าธรรมเนียมแนะนำ",
 };
 
 const KIND_TITLE: Record<DetailKind, (value: string, label?: string) => string> = {
@@ -144,14 +218,42 @@ export async function buildDetail(
   limit = 40,
 ): Promise<DetailView> {
   const platform = range.platform ?? "TikTok";
-  const { startIso, endIso, fromDay, toDay } = resolveRange(range.from, range.to);
+  let { startIso, endIso, fromDay, toDay } = resolveRange(range.from, range.to);
+  const statementDay =
+    parsed.kind === "statement" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.value)
+      ? parsed.value
+      : null;
+  if (statementDay) {
+    // statement รายวันอาจมีออเดอร์ที่สร้างไว้ก่อน/หลังวันนั้น — คัดเฉพาะ statement_id ของวันนี้
+    startIso = "2000-01-01T00:00:00.000Z";
+    endIso = "2100-01-01T00:00:00.000Z";
+    fromDay = statementDay;
+    toDay = statementDay;
+  }
   const params: unknown[] = [platform, startIso, endIso];
   const where: string[] = [];
 
-  const push = (value: string) => {
+  const push = (value: unknown) => {
     params.push(value);
     return `$${params.length}`;
   };
+  let statementDayIds: string[] | null = null;
+  if (statementDay) {
+    const stRows = range.shopId
+      ? await query<{ statement_id: string }>(
+          `SELECT s.statement_id FROM platform_statements s
+            WHERE s.platform = $1 AND s.shop_id = $2
+              AND (s.statement_time AT TIME ZONE 'Asia/Bangkok')::date = $3::date`,
+          [platform, range.shopId, statementDay],
+        )
+      : await query<{ statement_id: string }>(
+          `SELECT s.statement_id FROM platform_statements s
+            WHERE s.platform = $1
+              AND (s.statement_time AT TIME ZONE 'Asia/Bangkok')::date = $2::date`,
+          [platform, statementDay],
+        );
+    statementDayIds = stRows.map((row) => row.statement_id);
+  }
 
   switch (parsed.kind) {
     case "customer":
@@ -189,7 +291,15 @@ export async function buildDetail(
       break;
     }
     case "statement":
-      where.push(`f.statement_id = ${push(parsed.value)}`);
+      if (statementDay) {
+        if (statementDayIds && statementDayIds.length > 0) {
+          where.push(`f.statement_id = ANY(${push(statementDayIds)}::text[])`);
+        } else {
+          where.push("FALSE");
+        }
+      } else {
+        where.push(`f.statement_id = ${push(parsed.value)}`);
+      }
       break;
   }
 
@@ -259,14 +369,118 @@ export async function buildDetail(
     }, new Map<string, Array<{ name: string; quantity: number; price: number }>>());
   }
 
-  const title = KIND_TITLE[parsed.kind](parsed.value, parsed.label);
+  let statementSummary: DetailStatementSummary | undefined;
+  if (parsed.kind === "statement") {
+    const stParams: unknown[] = [platform];
+    let stWhere = "s.platform = $1";
+    if (range.shopId) {
+      stParams.push(range.shopId);
+      stWhere += ` AND s.shop_id = $${stParams.length}::text`;
+    }
+    if (statementDay) {
+      stParams.push(statementDay);
+      stWhere += ` AND (s.statement_time AT TIME ZONE 'Asia/Bangkok')::date = $${stParams.length}::date`;
+    } else {
+      stParams.push(parsed.value);
+      stWhere += ` AND s.statement_id = $${stParams.length}::text`;
+    }
+    const sums = await query<{
+      revenue: string;
+      fee: string;
+      adjustment: string;
+      settlement: string;
+      statement_count: string;
+    }>(
+      `SELECT COALESCE(SUM(s.revenue_amount), 0)::text AS revenue,
+              COALESCE(SUM(s.fee_amount), 0)::text AS fee,
+              COALESCE(SUM(s.adjustment_amount), 0)::text AS adjustment,
+              COALESCE(SUM(s.settlement_amount), 0)::text AS settlement,
+              COUNT(*)::int::text AS statement_count
+         FROM platform_statements s
+        WHERE ${stWhere}`,
+      stParams,
+    );
+    const dayIdsRows = await query<{ statement_id: string }>(
+      `SELECT s.statement_id FROM platform_statements s WHERE ${stWhere}`,
+      stParams,
+    );
+    const dayIds = dayIdsRows.map((row) => row.statement_id);
+    let feeRows: Array<{ key: string; amount: string }> = [];
+    let taxRows: Array<{ key: string; amount: string }> = [];
+    if (dayIds.length > 0) {
+      const breakdownQuery = (bucket: "fee" | "tax") => {
+        const fParams: unknown[] = [platform];
+        let fWhere = "f.platform = $1";
+        if (range.shopId) {
+          fParams.push(range.shopId);
+          fWhere += ` AND f.shop_id = $${fParams.length}::text`;
+        }
+        fParams.push(dayIds);
+        fWhere += ` AND f.statement_id = ANY($${fParams.length}::text[])`;
+        return query<{ key: string; amount: string }>(
+          `SELECT e.key AS key, ROUND(COALESCE(SUM(e.value::numeric), 0), 2)::text AS amount
+             FROM platform_order_finance f
+             CROSS JOIN LATERAL jsonb_each_text(
+               COALESCE(f.raw_json -> 'fee_tax_breakdown' -> '${bucket}', '{}'::jsonb)
+             ) AS e(key, value)
+            WHERE ${fWhere} AND e.value ~ '^-?[0-9]+([.][0-9]+)?$'
+            GROUP BY 1
+           HAVING SUM(e.value::numeric) <> 0
+            ORDER BY SUM(e.value::numeric) ASC`,
+          fParams,
+        );
+      };
+      feeRows = await breakdownQuery("fee");
+      taxRows = await breakdownQuery("tax");
+    }
+    const adjRows = await query<{ amount: string; count: string }>(
+      `SELECT ROUND(s.adjustment_amount::numeric, 2)::text AS amount, COUNT(*)::int::text AS count
+         FROM platform_statements s
+        WHERE ${stWhere}
+          AND s.adjustment_amount <> 0
+        GROUP BY 1
+        ORDER BY COUNT(*) DESC, 1 ASC
+        LIMIT 20`,
+      stParams,
+    );
+    statementSummary = {
+      day: statementDay ?? undefined,
+      statementCount: Number(sums[0]?.statement_count ?? 0),
+      revenue: Number(sums[0]?.revenue ?? 0),
+      fee: Number(sums[0]?.fee ?? 0),
+      adjustment: Number(sums[0]?.adjustment ?? 0),
+      settlement: Number(sums[0]?.settlement ?? 0),
+      feeItems: [
+        ...feeRows.map((row) => ({
+          label: FEE_LABELS[row.key] ?? row.key,
+          amount: Number(row.amount),
+        })),
+        ...taxRows.map((row) => ({
+          label: `ภาษี: ${TAX_LABELS[row.key] ?? row.key}`,
+          amount: Number(row.amount),
+        })),
+      ],
+      adjustments: adjRows.map((row) => ({
+        amount: Number(row.amount),
+        count: Number(row.count),
+      })),
+    };
+  }
+
+  const title =
+    parsed.kind === "statement" && statementDay
+      ? `สรุปยอดโอนวันที่ ${thaiDate(statementDay)}`
+      : KIND_TITLE[parsed.kind](parsed.value, parsed.label);
 
   return {
     title,
-    description: `${KIND_DESCRIPTION[parsed.kind]} · ${thaiDate(fromDay)} ถึง ${thaiDate(toDay)}`,
+    description: statementSummary
+      ? `รวม ${statementSummary.statementCount} statement ในวันเดียวกัน (เวลาไทย)`
+      : `${KIND_DESCRIPTION[parsed.kind]} · ${thaiDate(fromDay)} ถึง ${thaiDate(toDay)}`,
     total: Number(totals[0]?.total ?? 0),
     amount: Number(totals[0]?.amount ?? 0),
     settlement: totals[0]?.settlement === null ? null : Number(totals[0]?.settlement ?? 0),
+    statement: statementSummary,
     rows: rows.map((row) => ({
       orderId: row.order_id,
       createTime: row.create_time,

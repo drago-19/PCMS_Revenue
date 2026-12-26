@@ -105,6 +105,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
   const dbPlatform = platformDbName(platform);
 
   const detailId = read(params, "order");
+  const backRaw = read(params, "back");
+  const safeBack =
+    backRaw.startsWith("/platform/") &&
+    !backRaw.includes("//") &&
+    /^\/platform\/[A-Za-z0-9\-._~/]+(?:\?[A-Za-z0-9\-._~=&%:+]*)?$/.test(backRaw)
+      ? backRaw
+      : "";
   const filter = {
     platform: dbPlatform,
     shopId: shop,
@@ -341,7 +348,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
       </PlatformBody>
 
       {detail ? (
-        <CloseableDialog closeHref={queryFor({})}>
+        <CloseableDialog closeHref={safeBack || queryFor({})}>
           <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl" style={PLATFORM_THEME}>
             <DialogHeader className="pr-11">
               <DialogTitle className="flex flex-wrap items-center gap-2 text-[16px]">

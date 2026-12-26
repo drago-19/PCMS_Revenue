@@ -3,6 +3,7 @@ import { PlatformStat, signedMoney } from "@/components/platform/PlatformCards";
 import { PlatformPeriodBar } from "@/components/platform/PlatformPeriodBar";
 import { PlatformDetail } from "@/components/platform/PlatformDetailSlot";
 import { PlatformBody, PlatformSwitcher } from "@/components/platform/PlatformScope";
+import Link from "next/link";
 import { detailParam, hrefWithDetail } from "@/lib/platform/details";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -100,21 +101,28 @@ export default async function PlatformStatementsPage({
           <ul className="flex min-w-0 list-none flex-col p-0">
             {rows.map((row) => (
               <li key={row.statementId} className="border-b border-border/70 last:border-0">
-                <a
+                <Link
                   href={hrefWithDetail("/platform/statements", params, detailParam("statement", row.statementId))}
+                  scroll={false}
                   className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg py-2.5 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                 <span className="w-[84px] shrink-0 text-[13px] font-bold">{thaiDate(row.time)}</span>
                 <Badge variant={row.paymentStatus === "SETTLED" ? "success" : "neutral"}>
-                  {row.paymentStatus === "SETTLED" ? "โอนแล้ว" : (row.paymentStatus ?? "ไม่ระบุ")}
+                  {row.paymentStatus === "SETTLED"
+                    ? "โอนแล้ว"
+                    : row.paymentStatus === "ACCUMULATING"
+                      ? "กำลังสะสม"
+                      : (row.paymentStatus ?? "ไม่ระบุ")}
                 </Badge>
-                <span className="text-[11.5px] text-muted-foreground">{num(row.orderCount)} ออเดอร์</span>
+                <span className="text-[11.5px] text-muted-foreground">
+                  {num(row.orderCount)} ออเดอร์ · {num(row.statementCount)} ใบ
+                </span>
                 <span className="ml-auto flex shrink-0 items-baseline gap-3 text-[12px] text-muted-foreground">
                   <span className="mono">ขาย {money(row.revenue)}</span>
                   <span className="mono text-[#b42318]">ค่าธรรมเนียม {signedMoney(row.fee, 2)}</span>
                   <span className="mono text-[13.5px] font-bold text-foreground">{money(row.settlement)}</span>
                 </span>
-                </a>
+                </Link>
               </li>
             ))}
           </ul>

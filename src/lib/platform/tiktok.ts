@@ -965,6 +965,7 @@ export async function searchPackages({
   createTimeLt,
   pageSize = 100,
   packageStatus,
+  pageToken,
 }: {
   config: TikTokAppConfig;
   accessToken: string;
@@ -973,6 +974,7 @@ export async function searchPackages({
   createTimeLt: number;
   pageSize?: number;
   packageStatus?: string;
+  pageToken?: string;
 }): Promise<{ packages: TikTokPackage[]; totalCount: number; nextPageToken: string | null }> {
   const data = await callTikTokApi<RawPackagesData>({
     config,
@@ -983,6 +985,7 @@ export async function searchPackages({
       page_size: String(pageSize),
       sort_field: "create_time",
       sort_order: "DESC",
+      ...(pageToken ? { page_token: pageToken } : {}),
     },
     body: {
       create_time_ge: createTimeGe,

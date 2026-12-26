@@ -394,7 +394,16 @@ export async function upsertOrderFinance(
   shopId: string,
   transactions: TikTokStatementTransaction[],
 ): Promise<number> {
-  const withOrder = transactions.filter((transaction) => Boolean(transaction.orderId));
+  // API อาจคืน transaction เดิมซ้ำในชุดเดียว/หลายหน้า — เก็บตัวหลังสุดต่อคีย์ ไม่ให้ ON CONFLICT ชนกัน
+  const deduped = new Map<string, TikTokStatementTransaction>();
+  for (const transaction of transactions) {
+    if (!transaction.orderId) continue;
+    deduped.set(
+      `${transaction.statementId}\u0000${transaction.orderId}\u0000${transaction.type}`,
+      transaction,
+    );
+  }
+  const withOrder = [...deduped.values()];
   if (withOrder.length === 0) return 0;
 
   await runChunks(withOrder, async (chunk) => {
@@ -454,40 +463,105 @@ export interface SyncResult {
   packages: number;
 }
 
-/** ดึง statement + รายการเงินต่อออเดอร์ในช่วงเวลา (ช่วงไม่ควรเกิน ~1 เดือนต่อครั้ง) */
-export async function syncStatements(ctx: SyncContext, fromUnix: number, toUnix: number): Promise<{ statements: number; orderFinance: number }> {
-  // ไล่ทุกหน้าของรายการ statement (API คืนครั้งละไม่เกิน 100 ใบ)
-  const allStatements: TikTokStatement[] = [];
-  let statementPage: string | undefined;
+/** ไล่ทุกหน้าของรายการ statement ในช่วงเวลา — complete = ดึงจนจบ ไม่ได้หยุดเพราะหน้าซ้ำ/ครบเพดาน */
+async function fetchAllStatements(
+  ctx: SyncContext,
+  fromUnix: number,
+  toUnix: number,
+): Promise<{ statements: TikTokStatement[]; complete: boolean }> {
+  const statements: TikTokStatement[] = [];
+  let pageToken: string | undefined;
   const seenPages = new Set<string>();
-  let statementPages = 0;
-
-  while (statementPages < 100) {
-    const page = await listStatements({
+  for (let page = 0; page < 100; page += 1) {
+    const response = await listStatements({
       config: ctx.config,
       accessToken: ctx.accessToken,
       shopCipher: ctx.shopCipher,
       fromUnix,
       toUnix,
-      pageToken: statementPage,
+      pageToken,
       pageSize: 100,
     });
-    allStatements.push(...page.statements);
-    statementPages += 1;
-
-    const next = page.nextPageToken ?? undefined;
-    if (!next || seenPages.has(next)) break;
+    statements.push(...response.statements);
+    const next = response.nextPageToken ?? undefined;
+    if (!next) return { statements, complete: true };
+    if (seenPages.has(next)) break;
     seenPages.add(next);
-    statementPage = next;
+    pageToken = next;
   }
+  return { statements, complete: false };
+}
+
+/** ลบ statement ในช่วงเวลาที่ API ไม่คืนแล้ว + รายการเงินของ statement นั้น (กันยอดซ้ำ) */
+async function deleteStaleStatements(
+  shopId: string,
+  fromUnix: number,
+  toUnix: number,
+  liveIds: string[],
+): Promise<string[]> {
+  const staleRows = await query<{ statement_id: string }>(
+    `SELECT statement_id FROM platform_statements
+      WHERE platform = $1 AND shop_id = $2
+        AND statement_time >= to_timestamp($3) AND statement_time < to_timestamp($4)
+        AND NOT (statement_id = ANY($5::text[]))`,
+    [PLATFORM, shopId, fromUnix, toUnix, liveIds],
+  );
+  if (staleRows.length === 0) return [];
+  const staleIds = staleRows.map((row) => row.statement_id);
+  await query(
+    `DELETE FROM platform_order_finance
+      WHERE platform = $1 AND shop_id = $2 AND statement_id = ANY($3::text[])`,
+    [PLATFORM, shopId, staleIds],
+  );
+  await query(
+    `DELETE FROM platform_statements
+      WHERE platform = $1 AND shop_id = $2 AND statement_id = ANY($3::text[])`,
+    [PLATFORM, shopId, staleIds],
+  );
+  return staleIds;
+}
+
+/**
+ * กวาด statement เก่าที่ TikTok ไม่คืนแล้วทั้งช่วงย้อนหลัง โดยไม่ดึงรายการเงินต่อออเดอร์ (เบา)
+ * รอบซิงก์ปกติกวาดเฉพาะช่วง 7 วันล่าสุด — ตัวนี้กันยอดซ้ำค้างของ statement ที่ถูกออกฉบับใหม่ย้อนหลัง
+ */
+export async function pruneStaleStatements(
+  ctx: SyncContext,
+  fromUnix: number,
+  toUnix: number,
+): Promise<{ deleted: number }> {
+  const { statements, complete } = await fetchAllStatements(ctx, fromUnix, toUnix);
+  if (!complete || statements.length === 0) return { deleted: 0 };
+  const liveIds = statements.map((statement) => statement.id).filter(Boolean);
+  if (liveIds.length === 0) return { deleted: 0 };
+  const deleted = await deleteStaleStatements(ctx.shopId, fromUnix, toUnix, liveIds);
+  return { deleted: deleted.length };
+}
+
+/** ดึง statement + รายการเงินต่อออเดอร์ในช่วงเวลา (ช่วงไม่ควรเกิน ~1 เดือนต่อครั้ง) */
+export async function syncStatements(ctx: SyncContext, fromUnix: number, toUnix: number): Promise<{ statements: number; orderFinance: number }> {
+  // ไล่ทุกหน้าของรายการ statement (API คืนครั้งละไม่เกิน 100 ใบ)
+  const { statements: allStatements, complete: listComplete } = await fetchAllStatements(ctx, fromUnix, toUnix);
 
   const statements = await upsertStatements(ctx.shopId, allStatements);
 
+  // API คืน statement ชุดใหม่/ไม่คืนชุดเก่าแล้ว — ลบ statement เก่าใน window ที่ดึงครบ
+  // ไม่งั้นยอดรายวันจะรวม statement เก่าและใหม่ซ้อนกัน (เห็นยอดซ้ำ 2 เท่า)
+  const liveIds = allStatements.map((s) => s.id).filter(Boolean);
+  if (listComplete && liveIds.length > 0) {
+    await deleteStaleStatements(ctx.shopId, fromUnix, toUnix, liveIds);
+  }
+
   let orderFinance = 0;
-  for (const statement of allStatements) {
+  let nextStatementIndex = 0;
+
+  // ดึงรายการเงินของ statement พร้อมกันไม่เกิน 3 คำขอ (คุมไม่ให้ชน rate limit TikTok)
+  const syncStatementFinance = async (statement: TikTokStatement) => {
     let pageToken: string | undefined;
     const seen = new Set<string>();
     let pages = 0;
+    let transactionsComplete = false;
+    const collected: TikTokStatementTransaction[] = [];
 
     // กันวนไม่จบ: หยุดเมื่อ token หน้าถัดไปซ้ำ หรือครบ 500 หน้า
     while (pages < 500) {
@@ -499,15 +573,56 @@ export async function syncStatements(ctx: SyncContext, fromUnix: number, toUnix:
         pageToken,
         pageSize: 100,
       });
-      orderFinance += await upsertOrderFinance(ctx.shopId, page.transactions);
+      collected.push(...page.transactions);
       pages += 1;
 
       const next = page.nextPageToken ?? undefined;
-      if (!next || seen.has(next)) break;
+      if (!next) {
+        transactionsComplete = true;
+        break;
+      }
+      if (seen.has(next)) break;
       seen.add(next);
       pageToken = next;
     }
-  }
+
+    const written = await upsertOrderFinance(ctx.shopId, collected);
+
+    // ดึงรายการเงินของ statement ครบทุกหน้าแล้ว — ลบรายการเก่าที่ API ไม่คืนแล้ว
+    // (กันยอดบิล/ค่าธรรมเนียมของ statement นั้นค้างหรือซ้ำเมื่อ API แก้รายการ)
+    if (transactionsComplete) {
+      const live = new Map<string, TikTokStatementTransaction>();
+      for (const transaction of collected) {
+        if (!transaction.orderId) continue;
+        live.set(`${transaction.orderId}\u0000${transaction.type}`, transaction);
+      }
+      const liveOrders = [...live.values()].map((transaction) => transaction.orderId);
+      const liveTypes = [...live.values()].map((transaction) => transaction.type);
+      await query(
+        `DELETE FROM platform_order_finance f
+          WHERE f.platform = $1 AND f.shop_id = $2 AND f.statement_id = $3
+            AND NOT EXISTS (
+              SELECT 1 FROM unnest($4::text[], $5::text[]) AS k(order_id, transaction_type)
+               WHERE k.order_id = f.order_id AND k.transaction_type = f.transaction_type
+            )`,
+        [PLATFORM, ctx.shopId, statement.id, liveOrders, liveTypes],
+      );
+    }
+
+    return written;
+  };
+
+  const worker = async () => {
+    for (;;) {
+      const index = nextStatementIndex;
+      nextStatementIndex += 1;
+      const statement = allStatements[index];
+      if (!statement) return;
+      orderFinance += await syncStatementFinance(statement);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(3, allStatements.length) }, () => worker()));
 
   return { statements, orderFinance };
 }
@@ -555,7 +670,9 @@ export async function syncPackages(ctx: SyncContext, fromUnix: number, toUnix: n
   let pageToken: string | undefined;
   let written = 0;
   let pages = 0;
+  let listComplete = false;
   const seen = new Set<string>();
+  const liveIds: string[] = [];
 
   while (pages < 500) {
     const page = await searchPackages({
@@ -564,15 +681,32 @@ export async function syncPackages(ctx: SyncContext, fromUnix: number, toUnix: n
       shopCipher: ctx.shopCipher,
       createTimeGe: fromUnix,
       createTimeLt: toUnix,
+      pageToken,
       pageSize: 50,
     });
+    liveIds.push(...page.packages.map((pkg) => pkg.id).filter(Boolean));
     written += await upsertPackages(ctx.shopId, page.packages);
     pages += 1;
 
     const next = page.nextPageToken ?? undefined;
-    if (!next || seen.has(next)) break;
+    if (!next) {
+      listComplete = true;
+      break;
+    }
+    if (seen.has(next)) break;
     seen.add(next);
     pageToken = next;
+  }
+
+  // ดึงพัสดุครบทุกหน้าแล้ว — ลบพัสดุในช่วงเวลาที่ API ไม่คืนแล้ว
+  if (listComplete && liveIds.length > 0) {
+    await query(
+      `DELETE FROM platform_packages
+        WHERE platform = $1 AND shop_id = $2
+          AND create_time >= to_timestamp($3) AND create_time < to_timestamp($4)
+          AND NOT (package_id = ANY($5::text[]))`,
+      [PLATFORM, ctx.shopId, fromUnix, toUnix, liveIds],
+    );
   }
 
   return written;
