@@ -21,6 +21,27 @@ test("platform-statements: groups statements once per Bangkok day and totals mat
   assert.equal(result.totals.statements, sumStatements);
 });
 
+test("platform-statements: แบ่งหน้าละ 10 วัน — ยอดรวมยังเป็นของทั้งช่วง และไม่ซ้ำ/ไม่ขาดข้ามหน้า", async () => {
+  const all = await getTikTokStatements({ shopId: SHOP });
+  const first = await getTikTokStatements({ shopId: SHOP, page: 1, pageSize: 10 });
+  assert.equal(first.totalDays, all.rows.length, "totalDays ต้องเท่าจำนวนวันทั้งหมด");
+  assert.equal(first.rows.length, Math.min(10, all.rows.length));
+  assert.deepEqual(first.rows.map((r) => r.statementId), all.rows.slice(0, 10).map((r) => r.statementId));
+  assert.deepEqual(first.totals, all.totals, "ยอดรวมต้องเท่าทั้งช่วง ไม่ใช่แค่หน้าที่แสดง");
+
+  const second = await getTikTokStatements({ shopId: SHOP, page: 2, pageSize: 10 });
+  assert.deepEqual(second.rows.map((r) => r.statementId), all.rows.slice(10, 20).map((r) => r.statementId));
+  assert.equal(second.page, 2);
+  assert.deepEqual(second.totals, all.totals);
+
+  // เกินหน้าสุดท้าย → ถูกบีบมาหน้าสุดท้าย ไม่ใช่ตารางว่าง
+  const overflow = await getTikTokStatements({ shopId: SHOP, page: 9999, pageSize: 10 });
+  const lastPage = Math.max(1, Math.ceil(all.rows.length / 10));
+  assert.equal(overflow.page, lastPage);
+  assert.ok(overflow.rows.length > 0);
+  assert.deepEqual(overflow.rows.map((r) => r.statementId), all.rows.slice((lastPage - 1) * 10).map((r) => r.statementId));
+});
+
 test("platform-statements: day detail breaks down fees, adjustments and sales orders", async () => {
   const result = await getTikTokStatements({ shopId: SHOP });
   const day = result.rows[0];

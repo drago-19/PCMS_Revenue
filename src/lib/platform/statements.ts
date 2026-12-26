@@ -27,6 +27,12 @@ export interface TikTokStatements {
     orders: number;
   };
   rows: StatementRow[];
+  /** จำนวนวันทั้งหมดในช่วงที่เลือก (ก่อนแบ่งหน้า) */
+  totalDays: number;
+  /** หน้าที่กำลังดูอยู่ (1-based, ถูกบีบไม่ให้เกินหน้าสุดท้าย) */
+  page: number;
+  /** จำนวนวันต่อหน้า */
+  pageSize: number;
 }
 
 export interface StatementParams {
@@ -34,6 +40,10 @@ export interface StatementParams {
   to?: string | null;
   shopId?: string | null;
   platform?: string;
+  /** หน้าที่ต้องการ (ไม่ส่ง = หน้าแรก) — แบ่งหน้าฝั่ง SQL */
+  page?: number | null;
+  /** จำนวนวันต่อหน้า (ไม่ส่ง = 400 วันเหมือนเดิม) */
+  pageSize?: number | null;
 }
 
 function toNumber(value: unknown): number {
@@ -54,17 +64,11 @@ export async function getTikTokStatements(params: StatementParams): Promise<TikT
     : [platform, start.toISOString(), end.toISOString()];
   const shopClause = params.shopId ? " AND s.shop_id = $4::text" : "";
 
-  const rows = await query<{
-    day: string;
-    revenue_amount: string;
-    fee_amount: string;
-    adjustment_amount: string;
-    settlement_amount: string;
-    payment_status: string | null;
-    statement_count: string;
-    order_count: string;
-  }>(
-    `WITH filtered AS (
+  const pageSize = Math.max(1, Math.min(Math.floor(params.pageSize ?? 400), 400));
+  const requestedPage = Math.max(1, Math.floor(params.page ?? 1));
+
+  // CTE กลางชุดเดียว ใช้ทั้งยอดรวมทั้งช่วงและการดึงหน้า — กัน totals ต่างจากแถว
+  const ctes = `WITH filtered AS (
        SELECT s.statement_id, s.shop_id, s.statement_time,
               s.revenue_amount, s.fee_amount, s.adjustment_amount, s.settlement_amount, s.payment_status
          FROM platform_statements s
@@ -90,20 +94,65 @@ export async function getTikTokStatements(params: StatementParams): Promise<TikT
          JOIN platform_order_finance f
            ON f.platform = $1 AND f.shop_id = s.shop_id AND f.statement_id = s.statement_id
         GROUP BY 1
-     )
-     SELECT d.day,
-            d.revenue_amount,
-            d.fee_amount,
-            d.adjustment_amount,
-            d.settlement_amount,
-            CASE WHEN d.accumulating THEN 'ACCUMULATING' ELSE 'SETTLED' END AS payment_status,
-            d.statement_count,
-            COALESCE(o.order_count, '0') AS order_count
-       FROM daily d
-       LEFT JOIN orders o ON o.day = d.day
-      ORDER BY d.day DESC
-      LIMIT 400`,
+     ),
+     days AS (
+       SELECT d.day,
+              d.revenue_amount,
+              d.fee_amount,
+              d.adjustment_amount,
+              d.settlement_amount,
+              CASE WHEN d.accumulating THEN 'ACCUMULATING' ELSE 'SETTLED' END AS payment_status,
+              d.statement_count,
+              COALESCE(o.order_count, '0') AS order_count
+         FROM daily d
+         LEFT JOIN orders o ON o.day = d.day
+     )`;
+
+  // ยอดรวมต้องเป็นของทั้งช่วง ไม่ใช่แค่หน้าที่แสดง
+  const totalsRows = await query<{
+    days: string;
+    statements: string;
+    revenue: string;
+    fee: string;
+    adjustment: string;
+    settlement: string;
+    orders: string;
+  }>(
+    `${ctes}
+     SELECT COUNT(*)::int::text AS days,
+            COALESCE(SUM(statement_count::int), 0)::int::text AS statements,
+            COALESCE(SUM(revenue_amount::numeric), 0)::numeric(14,2)::text AS revenue,
+            COALESCE(SUM(fee_amount::numeric), 0)::numeric(14,2)::text AS fee,
+            COALESCE(SUM(adjustment_amount::numeric), 0)::numeric(14,2)::text AS adjustment,
+            COALESCE(SUM(settlement_amount::numeric), 0)::numeric(14,2)::text AS settlement,
+            COALESCE(SUM(order_count::int), 0)::int::text AS orders
+       FROM days`,
     base,
+  );
+  const totalsRow = totalsRows[0];
+  const totalDays = toNumber(totalsRow?.days);
+  const pageCount = Math.max(1, Math.ceil(totalDays / pageSize));
+  const page = Math.min(requestedPage, pageCount);
+
+  const limitParam = `$${base.length + 1}::int`;
+  const offsetParam = `$${base.length + 2}::int`;
+  const rows = await query<{
+    day: string;
+    revenue_amount: string;
+    fee_amount: string;
+    adjustment_amount: string;
+    settlement_amount: string;
+    payment_status: string | null;
+    statement_count: string;
+    order_count: string;
+  }>(
+    `${ctes}
+     SELECT day, revenue_amount, fee_amount, adjustment_amount, settlement_amount,
+            payment_status, statement_count, order_count
+       FROM days
+      ORDER BY day DESC
+      LIMIT ${limitParam} OFFSET ${offsetParam}`,
+    [...base, pageSize, (page - 1) * pageSize],
   );
 
   const mapped: StatementRow[] = rows.map((row) => ({
@@ -118,17 +167,14 @@ export async function getTikTokStatements(params: StatementParams): Promise<TikT
     orderCount: toNumber(row.order_count),
   }));
 
-  const totals = mapped.reduce(
-    (acc, row) => ({
-      statements: acc.statements + row.statementCount,
-      revenue: acc.revenue + row.revenue,
-      fee: acc.fee + row.fee,
-      adjustment: acc.adjustment + row.adjustment,
-      settlement: acc.settlement + row.settlement,
-      orders: acc.orders + row.orderCount,
-    }),
-    { statements: 0, revenue: 0, fee: 0, adjustment: 0, settlement: 0, orders: 0 },
-  );
+  const totals = {
+    statements: toNumber(totalsRow?.statements),
+    revenue: toNumber(totalsRow?.revenue),
+    fee: toNumber(totalsRow?.fee),
+    adjustment: toNumber(totalsRow?.adjustment),
+    settlement: toNumber(totalsRow?.settlement),
+    orders: toNumber(totalsRow?.orders),
+  };
 
-  return { range: { from, to }, totals, rows: mapped };
+  return { range: { from, to }, totals, rows: mapped, totalDays, page, pageSize };
 }

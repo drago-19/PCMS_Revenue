@@ -11,8 +11,12 @@ import { getTikTokStatements } from "@/lib/platform/statements";
 import { platformDbName, platformTab, readPlatform } from "@/lib/platform/platforms";
 import { thaiDate, thaiRange } from "@/lib/platform/period";
 import { getConnectedPlatforms, listPlatformAccounts } from "@/lib/platform/store";
+import { PaginationBar } from "@/components/PaginationBar";
 
 export const dynamic = "force-dynamic";
+
+// รายการเป็นรายวัน — หน้าละ 30 วัน (กดทั้งปี ≈ 11 หน้า ไม่ยาวต่อเนื่อง)
+const PAGE_SIZE = 30;
 
 export const metadata = { title: "แพลตฟอร์ม · statement" };
 
@@ -27,19 +31,35 @@ function num(value: number): string {
 export default async function PlatformStatementsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string; platform?: string; detail?: string; shop?: string }>;
+  searchParams: Promise<{
+    from?: string;
+    to?: string;
+    platform?: string;
+    detail?: string;
+    shop?: string;
+    page?: string;
+  }>;
 }) {
   const params = await searchParams;
   const platform = readPlatform(params.platform);
   const dbPlatform = platformDbName(platform);
   // ไม่ระบุร้าน = รวมทุกร้าน (ยอดรวมของบริษัท) · ระบุ ?shop= = เฉพาะร้านนั้น
   const selectedShop = params.shop || undefined;
+  const pageNumber = Math.max(1, Number(params.page ?? "1") || 1);
   const [statements, accounts, connectedPlatforms] = await Promise.all([
-    getTikTokStatements({ from: params.from, to: params.to, shopId: selectedShop, platform: dbPlatform }),
+    getTikTokStatements({
+      from: params.from,
+      to: params.to,
+      shopId: selectedShop,
+      platform: dbPlatform,
+      page: pageNumber,
+      pageSize: PAGE_SIZE,
+    }),
     listPlatformAccounts(dbPlatform),
     getConnectedPlatforms(),
   ]);
   const { totals, rows } = statements;
+  const pageCount = Math.max(1, Math.ceil(statements.totalDays / PAGE_SIZE));
 
   const feeRatio = totals.revenue > 0 ? Math.round((totals.fee / totals.revenue) * 1000) / 10 : 0;
 
@@ -97,7 +117,12 @@ export default async function PlatformStatementsPage({
         </Card>
       ) : (
         <Card padding="padded" className="flex min-w-0 flex-col">
-          <h2 className="mb-1 text-[14px] font-bold">รายวัน</h2>
+          <h2 className="mb-1 text-[14px] font-bold">
+            รายวัน
+            <span className="ml-2 text-[11.5px] font-normal text-muted-foreground">
+              {num(statements.totalDays)} วัน · หน้าละ {PAGE_SIZE} วัน
+            </span>
+          </h2>
           <ul className="flex min-w-0 list-none flex-col p-0">
             {rows.map((row) => (
               <li key={row.statementId} className="border-b border-border/70 last:border-0">
@@ -126,6 +151,20 @@ export default async function PlatformStatementsPage({
               </li>
             ))}
           </ul>
+          <PaginationBar
+            page={statements.page}
+            pageCount={pageCount}
+            pageSize={PAGE_SIZE}
+            total={statements.totalDays}
+            unitLabel="วัน"
+            basePath="/platform/statements"
+            extraParams={{
+              from: params.from,
+              to: params.to,
+              shop: selectedShop,
+              platform: params.platform,
+            }}
+          />
         </Card>
       )}
       </PlatformBody>
