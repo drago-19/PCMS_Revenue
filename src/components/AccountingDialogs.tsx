@@ -1404,12 +1404,25 @@ export function CreateManualJournalDialog({
     return list;
   }, [recentDescriptions, descriptionSuggestions]);
 
+  // ผลตรวจเลขอ้างอิงซ้ำสด ๆ จากเซิร์ฟเวอร์ (null = ยังไม่ได้รับคำตอบของค่านี้)
+  const [liveReferenceMatch, setLiveReferenceMatch] = useState<{
+    needle: string;
+    match: {
+      referenceNo: string;
+      documentNo: string;
+      voucherId: string;
+    } | null;
+  } | null>(null);
+
   const duplicateReference = useMemo(() => {
     const needle = referenceNo.trim().toLowerCase();
     if (!needle) return null;
     const excluded = new Set<string>();
     if (initialDraft?.editId) excluded.add(`manual-${initialDraft.editId}`);
     if (initialDraft?.overrideVoucherId) excluded.add(initialDraft.overrideVoucherId);
+    if (liveReferenceMatch && liveReferenceMatch.needle === needle) {
+      return liveReferenceMatch.match;
+    }
     return (
       (existingReferenceHistory || []).find(
         (item) =>
@@ -1417,7 +1430,58 @@ export function CreateManualJournalDialog({
           !excluded.has(item.voucherId),
       ) ?? null
     );
-  }, [referenceNo, existingReferenceHistory, initialDraft]);
+  }, [referenceNo, existingReferenceHistory, initialDraft, liveReferenceMatch]);
+
+  // เครื่องอื่นอาจเพิ่งบันทึกเลขนี้หลังหน้านี้ถูกโหลด — ตรวจกับเซิร์ฟเวอร์สดเมื่อพิมพ์/เปิดหน้าต่าง
+  const referenceNeedle = referenceNo.trim();
+  useEffect(() => {
+    if (!open || !referenceNeedle) {
+      setLiveReferenceMatch(null);
+      return;
+    }
+    const excludedIds: string[] = [];
+    if (initialDraft?.editId) excludedIds.push(`manual-${initialDraft.editId}`);
+    if (initialDraft?.overrideVoucherId)
+      excludedIds.push(initialDraft.overrideVoucherId);
+    const needle = referenceNeedle.toLowerCase();
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const sp = new URLSearchParams({ ref: referenceNeedle });
+        if (excludedIds.length > 0) sp.set("exclude", excludedIds.join(","));
+        const res = await fetch(
+          `/api/accounting/reference-check?${sp.toString()}`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          match?: {
+            referenceNo?: string;
+            documentNo?: string;
+            voucherId?: string;
+          } | null;
+        };
+        const match = json.match;
+        setLiveReferenceMatch({
+          needle,
+          match:
+            match && match.documentNo
+              ? {
+                  referenceNo: match.referenceNo || referenceNeedle,
+                  documentNo: match.documentNo,
+                  voucherId: match.voucherId || "",
+                }
+              : null,
+        });
+      } catch {
+        // ยกเลิกคำขอ/เน็ตหลุด — ใช้ประวัติที่โหลดมากับหน้าเป็นตัวสำรองต่อ
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, referenceNeedle, initialDraft?.editId, initialDraft?.overrideVoucherId]);
 
   useEffect(() => {
     if (open && initialDraft) {

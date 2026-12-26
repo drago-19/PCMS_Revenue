@@ -617,6 +617,48 @@ export async function createManualJournalEntry(
   return withTransaction((client) => runInsert(client));
 }
 
+/**
+ * หาใบสำคัญมือที่เคยใช้เลขอ้างอิงนี้แล้ว (ไม่สนตัวพิมพ์/ช่องว่างหัวท้าย)
+ * ใช้ตรวจสดจากเซิร์ฟเวอร์ตอนพิมพ์ในหน้าต่างใบสำคัญ — รายการ referenceHistory ที่ส่งมากับหน้าอาจเก่ากว่าที่เครื่องอื่นเพิ่งบันทึก
+ */
+export async function findJournalByReferenceNo(
+  referenceNo: string,
+  excludeVoucherIds: string[] = [],
+  db?: Queryable,
+): Promise<{
+  referenceNo: string;
+  documentNo: string;
+  voucherId: string;
+} | null> {
+  const needle = String(referenceNo || "").trim().slice(0, 80);
+  if (!needle) return null;
+  const excludeDbIds = excludeVoucherIds
+    .map((id) => /^manual-(\d+)$/.exec(String(id))?.[1])
+    .filter((v): v is string => Boolean(v))
+    .map((v) => Number(v));
+  const params: unknown[] = [needle];
+  let excludeSql = "";
+  if (excludeDbIds.length > 0) {
+    params.push(excludeDbIds);
+    excludeSql = " AND id <> ALL($2::int[])";
+  }
+  const row = await queryOne<Record<string, unknown>>(
+    `SELECT id, document_no, reference_no
+     FROM journal_entries
+     WHERE LOWER(TRIM(reference_no)) = LOWER($1)${excludeSql}
+     ORDER BY id DESC
+     LIMIT 1`,
+    params,
+    db,
+  );
+  if (!row) return null;
+  return {
+    referenceNo: String(row.reference_no || needle),
+    documentNo: String(row.document_no || ""),
+    voucherId: `manual-${String(row.id)}`,
+  };
+}
+
 export interface SaveExpenseVoucherOverrideInput
   extends Omit<CreateManualJournalInput, "journalType" | "documentPrefix"> {
   /** รหัสใบสำคัญอัตโนมัติ: uv-<expenseId> | pv-<expenseId> | sv-<yearMonth>-<channel> */
