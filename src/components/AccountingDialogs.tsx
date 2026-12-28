@@ -1305,6 +1305,26 @@ export function CreateManualJournalDialog({
     voucherId: string;
   }>;
 }) {
+  const accountNameByCode = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const account of accounts) {
+      if (account.accountCode && account.accountName) {
+        map.set(account.accountCode, account.accountName);
+      }
+    }
+    return map;
+  }, [accounts]);
+
+  // บรรทัดเริ่มต้น/แม่แบบ/ใบเดิมต้องใช้ชื่อบัญชีล่าสุดจากผังบัญชี ไม่ใช่ชื่อที่ฝังในโค้ด
+  const withCurrentAccountNames = (list: JournalEntryLine[]) =>
+    list.map((line) => ({
+      ...line,
+      accountName:
+        accountNameByCode.get(line.accountCode) ||
+        line.accountName ||
+        line.accountCode,
+    }));
+
   const [entryDate, setEntryDate] = useState(
     () => initialDraft?.entryDate || todayIso(),
   );
@@ -1350,12 +1370,12 @@ export function CreateManualJournalDialog({
     () => initialDraft?.referenceNo || "",
   );
   const [remarks, setRemarks] = useState(() => initialDraft?.remarks || "");
-  const [lines, setLines] = useState<JournalEntryLine[]>(
-    () =>
+  const [lines, setLines] = useState<JournalEntryLine[]>(() =>
+    withCurrentAccountNames(
       initialDraft?.lines || [
         {
           accountCode: "11121.01",
-          accountName: "กสิกรไทย · บัญชีกระแสรายวันและออมทรัพย์หลัก",
+          accountName: "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
           debit: 0,
           credit: 0,
           memo: "",
@@ -1368,6 +1388,7 @@ export function CreateManualJournalDialog({
           memo: "",
         },
       ],
+    ),
   );
   const [saving, setSaving] = useState(false);
   const [recentContacts, setRecentContacts] = useState<string[]>([]);
@@ -1499,24 +1520,26 @@ export function CreateManualJournalDialog({
       setReferenceNo(initialDraft.referenceNo || "");
       setRemarks(initialDraft.remarks || "");
       if (initialDraft.lines && initialDraft.lines.length >= 2) {
-        setLines(initialDraft.lines);
+        setLines(withCurrentAccountNames(initialDraft.lines));
       } else {
-        setLines([
-          {
-            accountCode: "11121.01",
-            accountName: "กสิกรไทย · บัญชีกระแสรายวันและออมทรัพย์หลัก",
-            debit: 0,
-            credit: 0,
-            memo: "",
-          },
-          {
-            accountCode: "31000",
-            accountName: "ทุนจดทะเบียนชำระแล้ว",
-            debit: 0,
-            credit: 0,
-            memo: "",
-          },
-        ]);
+        setLines(
+          withCurrentAccountNames([
+            {
+              accountCode: "11121.01",
+              accountName: "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
+              debit: 0,
+              credit: 0,
+              memo: "",
+            },
+            {
+              accountCode: "31000",
+              accountName: "ทุนจดทะเบียนชำระแล้ว",
+              debit: 0,
+              credit: 0,
+              memo: "",
+            },
+          ]),
+        );
       }
     }
   }, [open, initialDraft]);
@@ -1530,56 +1553,60 @@ export function CreateManualJournalDialog({
       setDocumentPrefix("OP");
       setDescription("บันทึกยอดยกมาต้นงวด (เงินสดและเงินฝากธนาคาร)");
       setContactName("ยอดยกมาต้นงวด");
-      setLines([
-        {
-          accountCode: "11112",
-          accountName: "เงินสดคงเหลือ",
-          debit: 0,
-          credit: 0,
-          memo: "เงินสดคงเหลือยกมาต้นงวด",
-        },
-        {
-          accountCode: "11121.01",
-          accountName: "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
-          debit: 0,
-          credit: 0,
-          memo: "ยอดเงินฝากกสิกรไทยยกมาต้นงวด",
-        },
-        {
-          accountCode: "32000",
-          accountName: "กำไร (ขาดทุน) สะสมยังไม่ได้จัดสรร",
-          debit: 0,
-          credit: 0,
-          memo: "ทุนและกำไรสะสมยกมาต้นงวด",
-        },
-      ]);
+      setLines(
+        withCurrentAccountNames([
+          {
+            accountCode: "11112",
+            accountName: "เงินสดคงเหลือ",
+            debit: 0,
+            credit: 0,
+            memo: "เงินสดคงเหลือยกมาต้นงวด",
+          },
+          {
+            accountCode: "11121.01",
+            accountName: "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
+            debit: 0,
+            credit: 0,
+            memo: "ยอดเงินฝากกสิกรไทยยกมาต้นงวด",
+          },
+          {
+            accountCode: "32000",
+            accountName: "กำไร (ขาดทุน) สะสมยังไม่ได้จัดสรร",
+            debit: 0,
+            credit: 0,
+            memo: "ทุนและกำไรสะสมยกมาต้นงวด",
+          },
+        ]),
+      );
     } else if (preset === "salary_accrual") {
       setDocumentPrefix("JV");
       setDescription("บันทึกบัญชีเงินเดือนและประกันสังคมประจำเดือน");
       setContactName("พนักงานบริษัท");
-      setLines([
-        {
-          accountCode: "53031.01",
-          accountName: "เงินเดือนและค่าแรงพนักงาน",
-          debit: 0,
-          credit: 0,
-          memo: "เงินเดือนพนักงานประจำเดือน",
-        },
-        {
-          accountCode: "27140",
-          accountName: "เงินสมทบประกันสังคมค้างจ่าย",
-          debit: 0,
-          credit: 0,
-          memo: "หักประกันสังคมรอนำส่ง",
-        },
-        {
-          accountCode: "11121.01",
-          accountName: "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
-          debit: 0,
-          credit: 0,
-          memo: "โอนจ่ายเงินเดือนสุทธิ",
-        },
-      ]);
+      setLines(
+        withCurrentAccountNames([
+          {
+            accountCode: "53031.01",
+            accountName: "เงินเดือนและค่าแรงพนักงาน",
+            debit: 0,
+            credit: 0,
+            memo: "เงินเดือนพนักงานประจำเดือน",
+          },
+          {
+            accountCode: "27140",
+            accountName: "เงินสมทบประกันสังคมค้างจ่าย",
+            debit: 0,
+            credit: 0,
+            memo: "หักประกันสังคมรอนำส่ง",
+          },
+          {
+            accountCode: "11121.01",
+            accountName: "กสิกรไทย (บัญชีกระแสรายวัน/ออมทรัพย์หลัก)",
+            debit: 0,
+            credit: 0,
+            memo: "โอนจ่ายเงินเดือนสุทธิ",
+          },
+        ]),
+      );
     } else if (preset === "vat_closing") {
       setDocumentPrefix("JV");
       setDescription("ปิดบัญชีภาษีซื้อ-ภาษีขาย ประจำเดือน (ภ.พ.30)");
@@ -1645,7 +1672,7 @@ export function CreateManualJournalDialog({
           memo: "ตั้งค้างจ่าย ภ.พ.30 รอนำส่งกรมสรรพากร",
         });
       }
-      setLines(vatLines);
+      setLines(withCurrentAccountNames(vatLines));
     } else if (preset === "closing_pl") {
       setDocumentPrefix("JV");
       setDescription("ปิดบัญชีรายได้และค่าใช้จ่ายสิ้นงวด เข้ากำไร (ขาดทุน) สะสม");
@@ -1683,24 +1710,26 @@ export function CreateManualJournalDialog({
           credit: net > 0 ? net : 0,
           memo: "โอนกำไร (ขาดทุน) สุทธิประจำงวดเข้ากำไรสะสม",
         });
-        setLines(closingLines);
+        setLines(withCurrentAccountNames(closingLines));
       } else {
-        setLines([
-          {
-            accountCode: "41010.01",
-            accountName: "รายได้จากการขาย - TikTok Shop",
-            debit: 0,
-            credit: 0,
-            memo: "ปิดบัญชีรายได้สิ้นงวด",
-          },
-          {
-            accountCode: "32000",
-            accountName: "กำไร (ขาดทุน) สะสมยังไม่ได้จัดสรร",
-            debit: 0,
-            credit: 0,
-            memo: "โอนกำไรสุทธิเข้ากำไรสะสม",
-          },
-        ]);
+        setLines(
+          withCurrentAccountNames([
+            {
+              accountCode: "41010.01",
+              accountName: "รายได้จากการขาย - TikTok Shop",
+              debit: 0,
+              credit: 0,
+              memo: "ปิดบัญชีรายได้สิ้นงวด",
+            },
+            {
+              accountCode: "32000",
+              accountName: "กำไร (ขาดทุน) สะสมยังไม่ได้จัดสรร",
+              debit: 0,
+              credit: 0,
+              memo: "โอนกำไรสุทธิเข้ากำไรสะสม",
+            },
+          ]),
+        );
       }
     }
   };

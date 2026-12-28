@@ -520,6 +520,37 @@ export function resolveJournalYearMonth(
   return /^\d{4}-\d{2}$/.test(taxMonth) ? taxMonth : entryDate.slice(0, 7);
 }
 
+/** ชื่อบัญชีปัจจุบันจากผังบัญชี (รหัส → ชื่อ) — แหล่งเดียวของชื่อบัญชีในบรรทัดใบสำคัญ */
+async function loadAccountNameMap(
+  db?: Queryable,
+): Promise<Map<string, string>> {
+  const rows = await query<{ account_code: string; account_name: string }>(
+    `SELECT account_code, account_name FROM chart_of_accounts`,
+    [],
+    db,
+  );
+  const nameMap = new Map<string, string>();
+  for (const row of rows) {
+    const code = String(row.account_code || "").trim();
+    const name = String(row.account_name || "").trim();
+    if (code && name) nameMap.set(code, name);
+  }
+  return nameMap;
+}
+
+/** เขียนทับ accountName ของทุกบรรทัดด้วยชื่อล่าสุดจากผังบัญชี — รหัสที่ไม่มีในผังบัญชีคงชื่อเดิม
+ * (28 ธ.ค. 2026: ฟอร์มสมุดรายวันใหม่ฝังชื่อเก่าไว้ในโค้ด และใบเก่าเก็บชื่อตอนบันทึก → ช่องเลือกบัญชีขึ้นชื่อใหม่
+ * แต่บรรทัดที่บันทึก/แสดงเป็นชื่อเก่า เปลี่ยนชื่อในผังบัญชีแล้วไม่ตาม) */
+function applyCurrentAccountNames(
+  lines: JournalEntryLine[],
+  nameMap: Map<string, string>,
+): JournalEntryLine[] {
+  return lines.map((line) => {
+    const current = nameMap.get(line.accountCode.trim());
+    return current ? { ...line, accountName: current } : line;
+  });
+}
+
 export async function createManualJournalEntry(
   input: CreateManualJournalInput,
   db?: Queryable,
@@ -578,6 +609,10 @@ export async function createManualJournalEntry(
     );
     const nextSeq = Number(seqRow?.max_seq || 0) + 1;
     const documentNo = `${docPrefix}${String(nextSeq).padStart(4, "0")}`;
+    const storedLines = applyCurrentAccountNames(
+      cleanedLines,
+      await loadAccountNameMap(targetDb),
+    );
 
     const row = await queryOne<Record<string, unknown>>(
       `INSERT INTO journal_entries (
@@ -599,7 +634,7 @@ export async function createManualJournalEntry(
         validation.totalDebit,
         validation.totalCredit,
         status,
-        JSON.stringify(cleanedLines),
+        JSON.stringify(storedLines),
       ],
       targetDb,
     );
@@ -726,6 +761,10 @@ export async function saveExpenseVoucherOverride(
   const status = normalizeJournalStatus(input.status || "approved");
 
   const runSave = async (targetDb: Queryable) => {
+    const storedLines = applyCurrentAccountNames(
+      cleanedLines,
+      await loadAccountNameMap(targetDb),
+    );
     const existing = await queryOne<{ id: number }>(
       `SELECT id FROM journal_entries
         WHERE document_no = $1 AND journal_type = $2
@@ -752,7 +791,7 @@ export async function saveExpenseVoucherOverride(
             validation.totalDebit,
             validation.totalCredit,
             status,
-            JSON.stringify(cleanedLines),
+            JSON.stringify(storedLines),
             existing.id,
           ],
           targetDb,
@@ -777,7 +816,7 @@ export async function saveExpenseVoucherOverride(
             validation.totalDebit,
             validation.totalCredit,
             status,
-            JSON.stringify(cleanedLines),
+            JSON.stringify(storedLines),
           ],
           targetDb,
         );
@@ -809,7 +848,13 @@ export async function updateManualJournalStatus(
     db,
   );
   monthlySalesAggCache.clear();
-  return row ? mapManualJournalRow(row) : null;
+  if (!row) return null;
+  const voucher = mapManualJournalRow(row);
+  voucher.lines = applyCurrentAccountNames(
+    voucher.lines,
+    await loadAccountNameMap(db),
+  );
+  return voucher;
 }
 
 export async function updateManualJournalEntry(
@@ -835,6 +880,11 @@ export async function updateManualJournalEntry(
   if (!validation.valid) {
     throw new Error(validation.error || "รายการเดบิต/เครดิตไม่สมดุล");
   }
+
+  const storedLines = applyCurrentAccountNames(
+    cleanedLines,
+    await loadAccountNameMap(db),
+  );
 
   const yearMonth = resolveJournalYearMonth(input.taxMonth, input.entryDate);
   const rawPrefix =
@@ -930,7 +980,7 @@ export async function updateManualJournalEntry(
       validation.totalDebit,
       validation.totalCredit,
       status ?? null,
-      JSON.stringify(cleanedLines),
+      JSON.stringify(storedLines),
       id,
       journalType ?? null,
       newDocumentNo ?? null,
@@ -1276,8 +1326,10 @@ export async function getAccountingOverview(
     const voucher = mapManualJournalRow(row);
     voucher.lines = voucher.lines.map((line) => ({
       ...line,
-      accountName:
-        line.accountName || getAccountName(line.accountCode, line.accountCode),
+      accountName: getAccountName(
+        line.accountCode,
+        line.accountName || line.accountCode,
+      ),
     }));
     journals.push(voucher);
   }
@@ -1870,7 +1922,14 @@ export async function getJournalVoucherById(
       [Number(manualMatch[1])],
       db,
     );
-    if (row) return mapManualJournalRow(row);
+    if (row) {
+      const voucher = mapManualJournalRow(row);
+      voucher.lines = applyCurrentAccountNames(
+        voucher.lines,
+        await loadAccountNameMap(db),
+      );
+      return voucher;
+    }
   }
   const overview = await getAccountingOverview(period || "all", db);
   return overview.journals.find((voucher) => voucher.id === id) ?? null;

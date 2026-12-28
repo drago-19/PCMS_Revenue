@@ -7,11 +7,13 @@ import {
   deleteChartOfAccount,
   deleteManualJournalEntry,
   getAccountingOverview,
+  getJournalVoucherById,
   inferAccountTypeFromCode,
   invalidateAccountingCache,
   listChartOfAccounts,
   parseAccountingPeriodFilter,
   splitSalesVoucherAmounts,
+  updateChartOfAccount,
   updateManualJournalEntry,
   updateManualJournalStatus,
   validateJournalEntryLines,
@@ -277,6 +279,84 @@ test("accounting: ใบสำคัญขายอัตโนมัติ (SV)
     } finally {
       await query(`DELETE FROM transactions WHERE external_id LIKE $1`, [`${tag}%`]);
       invalidateAccountingCache();
+    }
+  });
+});
+
+test("accounting: ชื่อบัญชีในบรรทัดใบสำคัญตามผังบัญชีล่าสุด (เปลี่ยนชื่อผังแล้วใบเก่า/ใบใหม่ตรงกัน)", async (t) => {
+  try {
+    await ensureSchema();
+  } catch {
+    t.skip("ไม่มี Postgres หรือ credential — ข้าม integration test");
+    return;
+  }
+
+  await runWithCompany("seeheng", async () => {
+    const coa = await listChartOfAccounts();
+    const bank = coa.find((a) => a.accountCode === "11121.01");
+    assert.ok(bank, "ต้องมีบัญชี 11121.01 ในผังบัญชี");
+    const renameInput = (name: string) => ({
+      accountCode: bank!.accountCode,
+      accountName: name,
+      description: bank!.description,
+      accountType: bank!.accountType,
+      primaryGroup: bank!.primaryGroup,
+      secondaryGroup: bank!.secondaryGroup,
+      normalBalance: bank!.normalBalance,
+    });
+    const renamedName = `${bank!.accountName} · TEST`;
+    let journalId = 0;
+    try {
+      // บันทึกจากฟอร์มที่ส่งชื่อเก่ามา → ต้องเก็บ/คืนชื่อปัจจุบันจากผังบัญชี
+      const created = await createManualJournalEntry({
+        entryDate: "2026-12-27",
+        journalType: "JV",
+        documentPrefix: "JV",
+        description: "ทดสอบชื่อบัญชีตามผังบัญชี",
+        status: "approved",
+        lines: [
+          {
+            accountCode: "11121.01",
+            accountName: "กสิกรไทย · ชื่อเก่าที่ฝังในฟอร์ม",
+            debit: 100,
+            credit: 0,
+            memo: "ทดสอบ",
+          },
+          {
+            accountCode: "31000",
+            accountName: "ชื่อเก่า 31000",
+            debit: 0,
+            credit: 100,
+            memo: "ทดสอบ",
+          },
+        ],
+      });
+      journalId = created.dbId || 0;
+      assert.equal(
+        created.lines.find((l) => l.accountCode === "11121.01")?.accountName,
+        bank!.accountName,
+      );
+
+      // เปลี่ยนชื่อในผังบัญชี → ใบสำคัญที่บันทึกไว้ต้องแสดงชื่อใหม่ทั้งรายการรวมและรายใบ
+      await updateChartOfAccount(bank!.id, renameInput(renamedName));
+      const overview = await getAccountingOverview("2026-12");
+      const saved = overview.journals.find((j) => j.id === `manual-${journalId}`);
+      assert.equal(
+        saved?.lines.find((l) => l.accountCode === "11121.01")?.accountName,
+        renamedName,
+      );
+      const single = await getJournalVoucherById(`manual-${journalId}`, "2026-12");
+      assert.equal(
+        single?.lines.find((l) => l.accountCode === "11121.01")?.accountName,
+        renamedName,
+      );
+    } finally {
+      await updateChartOfAccount(bank!.id, renameInput(bank!.accountName)).catch(
+        () => {},
+      );
+      if (journalId > 0) {
+        await deleteManualJournalEntry(journalId).catch(() => {});
+      }
     }
   });
 });
