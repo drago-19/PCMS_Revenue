@@ -1102,6 +1102,30 @@ async function getMonthlyChannelSalesAggregates(
   return filterSalesAggByParsedPeriod(result, parsed);
 }
 
+/**
+ * แยกยอดขายรวม VAT ของใบสำคัญขาย (SV) เป็นรายได้สุทธิ + ภาษีขาย 7% (27111)
+ * ภาษีขายคิดจากยอดรวมของงวด × 7/107 ให้ตรงกับช่อง "ภาษีขาย 7% (27111)" ในแท็บ ภ.พ.30
+ * (AccountingVatTab.tsx: round2((totalDebit * 7) / 107)) — เดบิต 11311 เท่าเดิม
+ * เครดิต 41010/42010 + 27111 รวมกันเท่ากับเดบิตเสมอ
+ * ภาษีขายตัดจากรายได้ค่าสินค้าก่อน — รายได้เงินชดเชยไม่ติดลบ
+ */
+export function splitSalesVoucherAmounts(
+  orderIncome: number,
+  compensationIncome: number,
+): {
+  grossRevenue: number;
+  outputVat: number;
+  salesRevenue: number;
+  compensationRevenue: number;
+} {
+  const grossRevenue = round2(orderIncome + compensationIncome);
+  const outputVat = round2((grossRevenue * 7) / 107);
+  const netRevenue = round2(grossRevenue - outputVat);
+  const salesRevenue = round2(Math.max(0, orderIncome - outputVat));
+  const compensationRevenue = round2(netRevenue - salesRevenue);
+  return { grossRevenue, outputVat, salesRevenue, compensationRevenue };
+}
+
 function getRevenueAccountForChannel(channel: string): {
   code: string;
   name: string;
@@ -1266,7 +1290,11 @@ export async function getAccountingOverview(
       .map((v) => `${v.journalType}:${v.documentNo}`),
   );
   for (const agg of salesAggs) {
-    const grossRevenue = round2(agg.orderIncome + agg.compensationIncome);
+    const salesSplit = splitSalesVoucherAmounts(
+      agg.orderIncome,
+      agg.compensationIncome,
+    );
+    const grossRevenue = salesSplit.grossRevenue;
     const payout = round2(agg.totalPayout);
     if (grossRevenue <= 0 && payout === 0) continue;
 
@@ -1289,16 +1317,16 @@ export async function getAccountingOverview(
           memo: `ตั้งลูกหนี้การค้า ${agg.channel} (${agg.orderCount.toLocaleString("th-TH")} รายการ)`,
         },
       ];
-      if (agg.orderIncome > 0) {
+      if (salesSplit.salesRevenue > 0) {
         svLines.push({
           accountCode: revAcc.code,
           accountName: getAccountName(revAcc.code, revAcc.name),
           debit: 0,
-          credit: agg.orderIncome,
+          credit: salesSplit.salesRevenue,
           memo: `ยอดขายสินค้า ${agg.channel} ประจำงวด ${agg.yearMonth}`,
         });
       }
-      if (agg.compensationIncome > 0) {
+      if (salesSplit.compensationRevenue > 0) {
         svLines.push({
           accountCode: "42010",
           accountName: getAccountName(
@@ -1306,8 +1334,17 @@ export async function getAccountingOverview(
             "รายได้เงินชดเชยจากแพลตฟอร์มและโลจิสติกส์",
           ),
           debit: 0,
-          credit: agg.compensationIncome,
+          credit: salesSplit.compensationRevenue,
           memo: `เงินชดเชยแพลตฟอร์ม ${agg.channel} ประจำงวด ${agg.yearMonth}`,
+        });
+      }
+      if (salesSplit.outputVat > 0) {
+        svLines.push({
+          accountCode: "27111",
+          accountName: getAccountName("27111", "ภาษีขาย 7%"),
+          debit: 0,
+          credit: salesSplit.outputVat,
+          memo: `ภาษีขาย 7% จากยอดขาย ${agg.channel} ประจำงวด ${agg.yearMonth}`,
         });
       }
 

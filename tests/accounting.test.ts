@@ -8,13 +8,15 @@ import {
   deleteManualJournalEntry,
   getAccountingOverview,
   inferAccountTypeFromCode,
+  invalidateAccountingCache,
   listChartOfAccounts,
   parseAccountingPeriodFilter,
+  splitSalesVoucherAmounts,
   updateManualJournalEntry,
   updateManualJournalStatus,
   validateJournalEntryLines,
 } from "../src/lib/accounting";
-import { ensureSchema, runWithCompany } from "../src/lib/db";
+import { ensureSchema, query, runWithCompany } from "../src/lib/db";
 import {
   createExpenseCategory,
   createExpenseRecord,
@@ -203,6 +205,79 @@ test("accounting: pure helpers validate double-entry journal lines and ending ba
     raw: "2026-01-01_2026-03-31",
     start: "2026-01-01",
     end: "2026-03-31",
+  });
+});
+
+test("accounting: splitSalesVoucherAmounts แยกภาษีขาย 7% (27111) ออกจากรายได้ขายสินค้า และยอดรวมสมดุล", () => {
+  const s = splitSalesVoucherAmounts(1337860.16, 1183);
+  assert.equal(s.grossRevenue, 1339043.16);
+  assert.equal(s.outputVat, 87600.95);
+  assert.equal(s.salesRevenue, 1250259.21);
+  assert.equal(s.compensationRevenue, 1183);
+  assert.equal(
+    Math.round((s.salesRevenue + s.compensationRevenue + s.outputVat) * 100) / 100,
+    s.grossRevenue,
+  );
+
+  // รายได้ขายสินค้าไม่พอตัดภาษี (มีแต่เงินชดเชย) → ตัดจากเงินชดเชย ไม่ให้รายได้ขายสินค้าติดลบ
+  const compOnly = splitSalesVoucherAmounts(0, 1183);
+  assert.equal(compOnly.salesRevenue, 0);
+  assert.equal(compOnly.outputVat, 77.39);
+  assert.equal(compOnly.compensationRevenue, 1105.61);
+});
+
+test("accounting: ใบสำคัญขายอัตโนมัติ (SV) มีบรรทัดเครดิต 27111 ภาษีขาย 7% และเดบิต=เครดิตเสมอ", async (t) => {
+  try {
+    await ensureSchema();
+  } catch {
+    t.skip("ไม่มี Postgres หรือ credential — ข้าม integration test");
+    return;
+  }
+
+  await runWithCompany("seeheng", async () => {
+    const imports = await query<{ id: number }>(
+      `SELECT id FROM imports ORDER BY id LIMIT 1`,
+    );
+    if (imports.length === 0) {
+      t.skip("ไม่มีไฟล์นำเข้าใน schema seeheng — ข้าม integration test");
+      return;
+    }
+    const importId = imports[0].id;
+    const month = "2031-07";
+    const tag = `TEST-SV-VAT-${Date.now()}`;
+    try {
+      await query(
+        `INSERT INTO transactions (import_id, external_id, transaction_type, is_order, created_date, paid_date, currency,
+           income, fee_total, adjustment, payout, checks_json, warnings_json, normalized_json, channel,
+           order_code, product_detail, created_at)
+         VALUES ($1, $2, 'คำสั่งซื้อ', 1, $3, $3, 'THB', 1070, 0, 0, 1000, '[]', '[]', '{}'::jsonb, 'TikTok', $4, 'SKU · item × 1', now())`,
+        [importId, `${tag}-ORDER`, `${month}-15`, `OC-${tag}`],
+      );
+      await query(
+        `INSERT INTO transactions (import_id, external_id, transaction_type, is_order, created_date, paid_date, currency,
+           income, fee_total, adjustment, payout, checks_json, warnings_json, normalized_json, channel,
+           created_at)
+         VALUES ($1, $2, 'การชดเชยจากแพลตฟอร์ม', 0, $3, $3, 'THB', 0, 0, 0, 118.3, '[]', '[]', '{}'::jsonb, 'TikTok', now())`,
+        [importId, `${tag}-COMP`, `${month}-15`],
+      );
+      invalidateAccountingCache();
+
+      const overview = await getAccountingOverview(month);
+      const sv = overview.journals.find((j) => j.id === `sv-${month}-TikTok`);
+      assert.ok(sv, "ต้องมีใบสำคัญขาย SV อัตโนมัติของงวดทดสอบ");
+
+      const line = (code: string) => sv!.lines.find((l) => l.accountCode === code);
+      // gross = 1070 + 118.30 = 1188.30 · ภาษีขาย = 1188.30 × 7/107 = 77.74
+      assert.equal(line("11311")?.debit, 1188.3);
+      assert.equal(line("41010.01")?.credit, 992.26);
+      assert.equal(line("42010")?.credit, 118.3);
+      assert.equal(line("27111")?.credit, 77.74);
+      assert.equal(sv!.totalDebit, sv!.totalCredit);
+      assert.equal(sv!.totalDebit, 1188.3);
+    } finally {
+      await query(`DELETE FROM transactions WHERE external_id LIKE $1`, [`${tag}%`]);
+      invalidateAccountingCache();
+    }
   });
 });
 
